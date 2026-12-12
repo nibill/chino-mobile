@@ -225,7 +225,7 @@ class AddonPagesDrawnTest {
         assertEquals(listOf<Leads>(Leads.Page(AddonRoute("sample", "title", mapOf("id" to "7", "kind" to "movie")))), went.toList())
 
         // The tabs stay, and a tab goes back to the shell.
-        compose.onNodeWithContentDescription("Movies", useUnmergedTree = true).performClick()
+        compose.onNodeWithContentDescription("movies", useUnmergedTree = true).performClick()
         assertEquals(listOf(Section.Movies), tabs)
         compose.onNodeWithContentDescription("Back", useUnmergedTree = true).performClick()
         assertEquals(1, backs)
@@ -436,20 +436,20 @@ class AddonPagesDrawnTest {
         // No tab is the current one while the page shows.
         assertEquals(0, compose.onAllNodes(isTab.and(isSelected())).fetchSemanticsNodes().size)
 
-        compose.onNode(isTab.and(hasContentDescription(Section.Settings.label))).performClick()
+        compose.onNode(isTab.and(hasContentDescription(Section.Movies.said))).performClick()
         compose.waitForIdle()
 
         assertEquals(1, nav().size)
         assertTrue(nav().lastItem is MainShellScreen)
-        compose.onNode(isTab.and(hasContentDescription(Section.Settings.label))).assertIsSelected()
+        compose.onNode(isTab.and(hasContentDescription(Section.Movies.said))).assertIsSelected()
 
         // Asked once: the shell drawn again later stays on the tab pressed then.
-        compose.onNode(isTab.and(hasContentDescription(Section.Home.label))).performClick()
+        compose.onNode(isTab.and(hasContentDescription(Section.Home.said))).performClick()
         compose.runOnIdle { nav().push(DetailScreen("demo-sintel")) }
         compose.waitForIdle()
         compose.runOnIdle { nav().pop() }
         compose.waitForIdle()
-        compose.onNode(isTab.and(hasContentDescription(Section.Home.label))).assertIsSelected()
+        compose.onNode(isTab.and(hasContentDescription(Section.Home.said))).assertIsSelected()
     }
 
     @Test

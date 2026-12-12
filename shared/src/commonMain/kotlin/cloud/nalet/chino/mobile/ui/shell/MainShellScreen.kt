@@ -111,6 +111,14 @@ import cloud.nalet.chino.mobile.ui.settings.SettingsSection
 import cloud.nalet.chino.mobile.ui.zap.InstallZapPrefetcher
 import cloud.nalet.chino.mobile.ui.zap.ZapScreen
 import cloud.nalet.chino.mobile.ui.zap.ZapAppStartWarm
+import cloud.nalet.chino.mobile.ui.components.SystemBackHandler
+import cloud.nalet.chino.mobile.ui.theme.ChinoMono
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import com.composables.icons.lucide.ArrowLeft
 
 /**
  * Main signed-in shell. Responsive split mirrors chino-web's tablet-vs-
@@ -178,17 +186,20 @@ class MainShellScreen(
         // Saveable, as the tab is: back from a title opened from the
         // results, the search is as it was.
         var searchQuery by rememberSaveable { mutableStateOf("") }
+        // Where settings goes back to: the view it was opened from (2.C3).
+        var returnTo by rememberSaveable { mutableStateOf(Section.Home) }
         // A tap on a tab, a tap on × and typing, by the one rule (shellStep,
         // change 9.C11): a tab closes the search and the keyboard, × empties
         // the field and gives it the focus and the keyboard.
-        val view = ShellView(section, searchQuery)
+        val view = ShellView(section, searchQuery, returnTo)
         val focus = LocalFocusManager.current
         val keyboard = LocalSoftwareKeyboardController.current
         val searchFocus = remember { FocusRequester() }
         val onInput: (ShellInput) -> Unit = { input ->
-            val step = shellStep(ShellView(section, searchQuery), input)
+            val step = shellStep(ShellView(section, searchQuery, returnTo), input)
             section = step.view.section
             searchQuery = step.view.query
+            returnTo = step.view.returnTo
             when (step.keyboard) {
                 Keyboard.Closes -> {
                     focus.clearFocus()
@@ -233,6 +244,13 @@ class MainShellScreen(
                     else -> section = Section.Home
                 }
             }
+            // Settings on a phone held upright: a screen in the frame, with a
+            // back arrow and its name in place of the bar, the tabs staying
+            // with none of them current (2.C3). The back arrow and the
+            // phone's Back go back to where it was opened. Where the rail
+            // is, settings stays the gear at its foot.
+            val settingsScreen = !isWide && view.section == Section.Settings && !view.showsResults
+            SystemBackHandler(enabled = settingsScreen) { onInput(ShellInput.Back) }
             ShellLayout(
                 isWide = isWide,
                 currentTab = view.currentTab,
@@ -242,6 +260,7 @@ class MainShellScreen(
                 onSearchClear = { onInput(ShellInput.Clear) },
                 searchFocus = searchFocus,
                 onSettings = { onInput(ShellInput.Tab(Section.Settings)) },
+                settingsBack = if (settingsScreen) ({ onInput(ShellInput.Back) }) else null,
             ) {
                 // Zap's entry on home where the tabs are, which have no zap;
                 // where the rail is, zap is in it.
@@ -327,28 +346,30 @@ private fun SectionContent(
 }
 
 /** A tab of the shell. The nav draws its [icon] alone, in the side rail and
- *  the bottom bar alike; [label] is the tab's name for TalkBack and
- *  VoiceOver, its icon's description, and is not drawn. */
-enum class Section(val label: String, val icon: ImageVector) {
+ *  the bottom bar alike. [label] is the view's title on its page, and the
+ *  rail's name for it for TalkBack and VoiceOver; [said] is the name the
+ *  phone's tabs give it, lowercase (2.C3, section 2.8): neither is drawn
+ *  in the nav. */
+enum class Section(val label: String, val icon: ImageVector, val said: String) {
     // Order MUST match chino-web's nav (ChinoSidebar / ChinoMobileNav) and the
     // TV side-rail: Home, Movies, Shows, Watchlist, Zap, Settings. The nav
     // iterates Section.entries, so this declaration order IS the on-screen
     // order.
-    Home("Home", Lucide.House),
-    Movies("Movies", Lucide.Film),
+    Home("Home", Lucide.House, "home"),
+    Movies("Movies", Lucide.Film, "movies"),
     // The word its screen uses (docs/chino words: one word for one thing):
     // "Shows", as chino-web's screen says it.
-    Series("Shows", Lucide.Tv),
+    Series("Shows", Lucide.Tv, "shows"),
     // Watchlist — the cross-platform hub of per-list poster shelves.
-    Watchlist("Watchlist", Lucide.Bookmark),
+    Watchlist("Watchlist", Lucide.Bookmark, "watchlist"),
     // Zap — the vertical reels. Lucide Zap glyph matches chino-web's
     // ZapSection icon. In the rail alone, never among the tabs at the foot,
     // and never current: it opens over the frame (10.C1).
-    Zap("Zap", Lucide.Zap),
+    Zap("Zap", Lucide.Zap, "zap"),
     // What is on the phone, to play without a connection: where the
     // platform keeps downloads ([shellTabs]).
-    Downloads("Downloads", Lucide.Download),
-    Settings("Settings", Lucide.Settings),
+    Downloads("Downloads", Lucide.Download, "downloads"),
+    Settings("Settings", Lucide.Settings, "settings"),
 }
 
 /** The rail's items, in their order: zap only while the server can be
@@ -388,6 +409,8 @@ private fun ShellLayout(
     onSearchClear: () -> Unit,
     searchFocus: FocusRequester,
     onSettings: () -> Unit,
+    /** Settings shows as a screen in the frame: its bar's back arrow. */
+    settingsBack: (() -> Unit)?,
     content: @Composable () -> Unit,
 ) {
     FrameLayout(
@@ -395,7 +418,7 @@ private fun ShellLayout(
         currentTab = currentTab,
         onChange = onChange,
         topBar = {
-            TopBar(
+            if (settingsBack != null) BackBar(title = SETTINGS_TITLE, onBack = settingsBack) else TopBar(
                 searchQuery = searchQuery,
                 onSearchChange = onSearchChange,
                 onSearchClear = onSearchClear,
@@ -618,7 +641,8 @@ private fun BottomNav(active: Section?, onChange: (Section) -> Unit) {
                 .selectableGroup(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            (shellTabs() - Section.Zap).forEach { s ->
+            // Zap opens from home, and settings from the avatar's menu (2.C3).
+            (shellTabs() - Section.Zap - Section.Settings).forEach { s ->
                 BottomNavItem(
                     section = s,
                     isActive = s == active,
@@ -632,9 +656,10 @@ private fun BottomNav(active: Section?, onChange: (Section) -> Unit) {
 
 /**
  * One tab of the bottom bar: its icon alone, as the side rail's, no label
- * under it. The tab's name is the icon's description (TalkBack, VoiceOver);
- * the open tab is the accent-tinted one, and says it is selected. The cell is
- * the bar's height and an equal share of its width — 68 dp on a 411 dp phone
+ * under it. The tab's name is the icon's description (TalkBack, VoiceOver),
+ * lowercase (2.C3); the open tab is blue, with a blue bar on its top edge so
+ * that it doesn't show by colour alone, and says it is selected. The cell is
+ * the bar's height and an equal share of its width — 72 dp on a 360 dp phone
  * — so a touch anywhere on the bar lands on a tab.
  */
 @Composable
@@ -643,15 +668,65 @@ private fun BottomNavItem(section: Section, isActive: Boolean, onClick: () -> Un
         modifier = modifier
             .fillMaxHeight()
             .clip(RectangleShape)
+            .drawBehind { if (isActive) drawRect(ChinoCloudBlue, size = androidx.compose.ui.geometry.Size(size.width, CURRENT_TAB_BAR.toPx())) }
             .selectable(selected = isActive, onClick = onClick, role = Role.Tab),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = section.icon,
-            contentDescription = section.label,
+            contentDescription = section.said,
             tint = if (isActive) ChinoCloudBlue else ChinoMuted,
             modifier = Modifier.size(22.dp),
         )
+    }
+}
+
+/** The current tab's bar along its top edge (figure 2.8). */
+private val CURRENT_TAB_BAR = 2.dp
+
+/** Settings' name in its bar on a phone (figure 16.8). */
+internal const val SETTINGS_TITLE = "settings"
+
+/** The back arrow's name for a screen reader. */
+internal const val BACK = "back"
+
+/**
+ * The bar of a screen opened from a view on a phone held upright, in place of
+ * the top bar (section 2.4.1, figure 16.8): the back arrow, 48 dp to touch,
+ * and the screen's [title], in the monospace voice; one heading for a screen
+ * reader.
+ */
+@Composable
+private fun BackBar(title: String, onBack: () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().background(ChinoBg2)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .heightIn(min = 63.dp)
+                .padding(start = 2.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clickable(role = Role.Button, onClick = onBack)
+                    .semantics { contentDescription = BACK },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(imageVector = Lucide.ArrowLeft, contentDescription = null, tint = ChinoFg, modifier = Modifier.size(20.dp))
+            }
+            Text(
+                text = title,
+                color = ChinoFg,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                style = ChinoMono,
+                modifier = Modifier.weight(1f).semantics { heading() },
+            )
+        }
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(ChinoBorder))
     }
 }
 

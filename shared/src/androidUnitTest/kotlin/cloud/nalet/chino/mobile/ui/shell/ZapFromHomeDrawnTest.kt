@@ -172,8 +172,8 @@ class ZapFromHomeDrawnTest {
     @Test
     fun change10_C1_theTabsHaveNoZap() {
         shell()
-        assertTrue("Zap" !in tabs(), "the tabs ${tabs()}")
-        assertEquals(listOf("Home", "Movies", "Shows", "Watchlist"), tabs().take(4))
+        assertTrue("zap" !in tabs(), "the tabs ${tabs()}")
+        assertEquals(listOf("home", "movies", "shows", "watchlist"), tabs().take(4))
     }
 
     @Test
@@ -218,7 +218,7 @@ class ZapFromHomeDrawnTest {
 
         back()
         assertIs<MainShellScreen>(nav.lastItem)
-        compose.onNode(isTab and hasContentDescription(Section.Home.label)).assertIsSelected()
+        compose.onNode(isTab and hasContentDescription(Section.Home.said)).assertIsSelected()
         compose.waitUntil(20_000) { entries().isNotEmpty() }
     }
 

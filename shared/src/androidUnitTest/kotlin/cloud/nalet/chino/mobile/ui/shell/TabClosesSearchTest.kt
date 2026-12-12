@@ -28,6 +28,7 @@ import cloud.nalet.chino.mobile.data.auth.PlatformAccountStoreFactory
 import cloud.nalet.chino.mobile.data.auth.PlatformTokenStoreFactory
 import cloud.nalet.chino.mobile.data.auth.SignInLauncher
 import cloud.nalet.chino.mobile.data.auth.SignInResult
+import cloud.nalet.chino.mobile.ui.browse.pageHeading
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -125,7 +126,9 @@ class TabClosesSearchTest {
 
     private val isTab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
 
-    private fun tab(section: Section) = compose.onNode(isTab and hasContentDescription(section.label))
+    /** A tab at the foot by its lowercase name (2.C3), or the rail's by its
+     *  name there. */
+    private fun tab(section: Section) = compose.onNode(isTab and (hasContentDescription(section.said) or hasContentDescription(section.label)))
 
     private fun currentTabs() = compose.onAllNodes(isTab and isSelected()).fetchSemanticsNodes().size
 
@@ -155,7 +158,7 @@ class TabClosesSearchTest {
         search("lantern")
         val hiddenBefore = keyboard.hidden
 
-        tab(Section.Settings).performClick()
+        tab(Section.Movies).performClick()
         compose.waitForIdle()
 
         // The field is empty, the keyboard is sent away, and the tab's own
@@ -166,30 +169,30 @@ class TabClosesSearchTest {
         assertEquals("", words())
         assertTrue(keyboard.hidden > hiddenBefore, "the keyboard closes")
         assertTrue(!shows("Lantern Field"), "the results are gone")
-        assertTrue(shows("Auto-play next episode"), "the tab's view is open")
-        tab(Section.Settings).assertIsSelected()
+        assertTrue(shows(pageHeading("Movies")), "the tab's view is open")
+        tab(Section.Movies).assertIsSelected()
         assertEquals(1, currentTabs())
     }
 
     @Test
     fun change9_C11_theTabThatWasOpenClosesTheSearchToo() {
         openTheShell()
-        tab(Section.Settings).performClick()
+        tab(Section.Movies).performClick()
         search("lantern")
 
-        tab(Section.Settings).performClick()
+        tab(Section.Movies).performClick()
         compose.waitForIdle()
 
         assertEquals("", words())
         assertTrue(!shows("Lantern Field"), "the results are gone")
-        assertTrue(shows("Auto-play next episode"), "the tab's view is open")
-        tab(Section.Settings).assertIsSelected()
+        assertTrue(shows(pageHeading("Movies")), "the tab's view is open")
+        tab(Section.Movies).assertIsSelected()
     }
 
     @Test
     fun change9_C11_theCrossEmptiesTheFieldAndKeepsItOpenWithTheKeyboard() {
         openTheShell()
-        tab(Section.Settings).performClick()
+        tab(Section.Movies).performClick()
         search("lantern")
         val shownBefore = keyboard.shown
 
@@ -202,8 +205,8 @@ class TabClosesSearchTest {
         field.assertIsFocused()
         assertTrue(keyboard.shown > shownBefore, "the keyboard stays")
         assertTrue(!shows("Lantern Field"), "the results are gone")
-        assertTrue(shows("Auto-play next episode"), "the page is back")
-        tab(Section.Settings).assertIsSelected()
+        assertTrue(shows(pageHeading("Movies")), "the page is back")
+        tab(Section.Movies).assertIsSelected()
     }
 
     /** The phone held sideways: the tabs stand as a rail. */

@@ -277,7 +277,10 @@ class AvatarMenuDrawnTest {
         compose.waitForIdle()
         assertEquals(1, nav.size)
         assertTrue(!isOpen())
-        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasContentDescription(Section.Settings.label)).assertIsSelected()
+        // Upright, settings in the frame with its name in place of the bar,
+        // and no tab current (2.C3).
+        compose.onNode(hasText(SETTINGS_TITLE) and androidx.compose.ui.test.isHeading()).assertExists()
+        compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and androidx.compose.ui.test.isSelected()).assertCountEquals(0)
     }
 
     @Test
@@ -440,7 +443,7 @@ class AvatarMenuDrawnTest {
         room = DpSize(360.dp, 780.dp)
         shell()
         open()
-        val foot = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasContentDescription(Section.Home.label)).fetchSemanticsNode().boundsInRoot
+        val foot = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasContentDescription(Section.Home.said)).fetchSemanticsNode().boundsInRoot
         assertTrue(foot.top > 600 * 2, "the tabs at the foot, $foot")
         // Turned: the app keeps its activity through a turn (it takes the
         // turn itself), and the frame gets the room of a phone on its side,

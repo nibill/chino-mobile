@@ -90,4 +90,36 @@ class ShellViewTest {
         assertEquals(Section.Movies, step.view.currentTab)
         assertEquals(Keyboard.AsItIs, step.keyboard)
     }
+
+    @Test
+    fun change2_C3_settingsKeepsTheViewItWasOpenedFromAndBackOpensItAgain() {
+        val settings = shellStep(ShellView(Section.Movies, query = ""), ShellInput.Tab(Section.Settings))
+        assertEquals(ShellView(Section.Settings, query = "", returnTo = Section.Movies), settings.view)
+
+        val back = shellStep(settings.view, ShellInput.Back)
+        assertEquals(Section.Movies, back.view.section)
+        assertEquals(Section.Movies, back.view.currentTab)
+        assertEquals(Keyboard.AsItIs, back.keyboard)
+    }
+
+    @Test
+    fun change2_C3_settingsOpenedAgainKeepsWhereItGoesBackTo() {
+        val settings = shellStep(ShellView(Section.Watchlist, query = ""), ShellInput.Tab(Section.Settings)).view
+        val again = shellStep(settings, ShellInput.Tab(Section.Settings)).view
+        assertEquals(Section.Watchlist, shellStep(again, ShellInput.Back).view.section)
+    }
+
+    @Test
+    fun change2_C3_settingsOpenedOverTheResultsClosesTheSearchAndGoesBackToTheTab() {
+        val settings = shellStep(ShellView(Section.Series, query = "lantern"), ShellInput.Tab(Section.Settings))
+        assertEquals("", settings.view.query)
+        assertEquals(Keyboard.Closes, settings.keyboard)
+        assertEquals(Section.Series, shellStep(settings.view, ShellInput.Back).view.section)
+    }
+
+    @Test
+    fun change2_C3_backElsewhereChangesNothing() {
+        val home = ShellView(Section.Home, query = "")
+        assertEquals(home, shellStep(home, ShellInput.Back).view)
+    }
 }
