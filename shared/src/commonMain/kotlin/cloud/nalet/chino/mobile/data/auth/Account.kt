@@ -38,6 +38,14 @@ data class Account(
      *  (`rights.maxRating`); null while it was never asked, or where the
      *  server says nothing of rights. Never read from a token. */
     @SerialName("capped") val capped: Boolean? = null,
+    /** Whether the account's rights are limited otherwise than by a rating
+     *  cap - a list of libraries, downloads off - as the server last said;
+     *  null while never asked. */
+    @SerialName("limited") val limited: Boolean? = null,
+    /** Whether this device asked the account's person once to set a code
+     *  (the specification, chino, section 3.5.6): asked once, whatever the
+     *  answer. */
+    @SerialName("asked_for_code") val askedForCode: Boolean = false,
 )
 
 /** Persisted blob — public visibility because [BaseAccountStore]'s

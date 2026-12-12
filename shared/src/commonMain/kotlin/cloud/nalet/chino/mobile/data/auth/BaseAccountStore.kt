@@ -72,6 +72,8 @@ abstract class BaseAccountStore : AccountStore {
         val kept = account.copy(
             lockSet = account.lockSet ?: before?.lockSet,
             capped = account.capped ?: before?.capped,
+            limited = account.limited ?: before?.limited,
+            askedForCode = account.askedForCode || before?.askedForCode == true,
         )
         val updated = (without + kept).sortedByDescending { it.lastUsedAt }
         writeBlob(blob.copy(
@@ -91,10 +93,18 @@ abstract class BaseAccountStore : AccountStore {
         writeBlob(blob.copy(accounts = updated, activeId = newActive, openWithoutItsCode = blob.openWithoutItsCode.takeUnless { it == id }))
     }
 
-    override suspend fun keepLockAndCap(id: String, lockSet: Boolean?, capped: Boolean?) = changing.withLock {
+    override suspend fun keepLockAndCap(id: String, lockSet: Boolean?, capped: Boolean?, limited: Boolean?) = changing.withLock {
         val blob = readBlobBlocking()
         if (blob.accounts.none { it.id == id }) return@withLock
-        writeBlob(blob.copy(accounts = blob.accounts.map { if (it.id == id) it.copy(lockSet = lockSet, capped = capped) else it }))
+        writeBlob(blob.copy(accounts = blob.accounts.map {
+            if (it.id == id) it.copy(lockSet = lockSet, capped = capped, limited = limited ?: it.limited) else it
+        }))
+    }
+
+    override suspend fun markAskedForCode(id: String) = changing.withLock {
+        val blob = readBlobBlocking()
+        if (blob.accounts.none { it.id == id }) return@withLock
+        writeBlob(blob.copy(accounts = blob.accounts.map { if (it.id == id) it.copy(askedForCode = true) else it }))
     }
 
     override suspend fun installationId(): String = changing.withLock {

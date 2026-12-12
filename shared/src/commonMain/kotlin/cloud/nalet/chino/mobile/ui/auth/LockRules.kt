@@ -43,3 +43,11 @@ const val FORGOTTEN_CODE_NEEDS_THE_SAME_ACCOUNT: Boolean = true
  * asked.
  */
 const val ACCOUNT_LOCK_GROUP_HAS_ITS_STATES: Boolean = true
+
+/**
+ * Owner's question 5. The request to set a code shows where another account
+ * on the device has a rating cap, as section 3.5.6 says. Off: also where
+ * another account's rights are limited otherwise - a list of libraries,
+ * downloads off - for which the specification has no words yet.
+ */
+const val ONLY_A_RATING_CAP_ASKS_FOR_A_CODE: Boolean = true

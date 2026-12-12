@@ -45,7 +45,8 @@ suspend fun AppContainer.learnLockAndCap(accountId: String): Learned {
     // An answer for another account than asked is no answer for this one.
     if (me.sub != accountId) return Learned.NoAnswer
     val learned = LockAndCap(lockSet = me.lock?.set == true, capped = me.rights?.let { it.maxRating != null }, keepsCodes = me.lock != null)
-    accountStore.keepLockAndCap(accountId, learned.lockSet, learned.capped)
+    val limited = me.rights?.let { it.libraries != null || it.downloads == false }
+    accountStore.keepLockAndCap(accountId, learned.lockSet, learned.capped, limited)
     return Learned.Answer(learned)
 }
 

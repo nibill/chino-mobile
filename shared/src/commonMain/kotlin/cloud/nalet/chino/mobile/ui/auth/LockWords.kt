@@ -57,6 +57,23 @@ fun lockedSentence(secondsLeft: Int): String = "Too many wrong codes. Try again 
     }
 }
 
+// Chapter 3, section 3.5.6: the request to set a code.
+
+/** The request's quiet button. */
+const val NOT_NOW = "not now"
+
+/**
+ * The request's sentence, for the accounts of [limited] by name, on this
+ * [device] ("phone", "tablet"): "Mia's account on this phone has an age
+ * limit. Without a code on your account, anyone using this phone can switch
+ * to it.", and with several "2 accounts on this phone have an age limit.
+ * ..."
+ */
+fun codeRequestSentence(limited: List<String>, device: String): String {
+    val first = if (limited.size == 1) "${limited.single()}'s account on this $device has an age limit." else "${limited.size} accounts on this $device have an age limit."
+    return "$first Without a code on your account, anyone using this $device can switch to it."
+}
+
 // Chapter 16, section 16.5.7 and 16.9: the account page's group.
 
 /** The group's title. */

@@ -162,17 +162,32 @@ class AccountPickerScreen(
             }
         }
 
+        val shell: () -> Unit = { nav.replaceAll(MainShellScreen(startSection = startSection)) }
+        // The request to set a code (3.C17), once, before home: the account
+        // opened, and the accounts with an age limit beside it; then the
+        // dialog set a code, where the person chose it.
+        var requesting by remember { mutableStateOf<Pair<Account, List<Account>>?>(null) }
+        var settingCode by remember { mutableStateOf<Account?>(null) }
+        val opened: (String) -> Unit = { id ->
+            scope.launch {
+                val limited = askOnceForCode(container, id)
+                val acct = store.snapshotBlocking().accounts.firstOrNull { it.id == id }
+                if (limited != null && acct != null) requesting = acct to limited else shell()
+            }
+        }
+
         // When the Add-account sign-in completes, the new account is already
-        // persisted + set active by AuthScreenModel; jump to the shell.
+        // persisted + set active by AuthScreenModel; the request, then the
+        // shell.
         LaunchedEffect(authState) {
             if (authState is AuthUiState.Authenticated) {
-                nav.replaceAll(MainShellScreen())
+                val id = store.snapshotBlocking().activeAccount?.id
+                if (id != null) opened(id) else nav.replaceAll(MainShellScreen())
             }
         }
 
         val signing = authState is AuthUiState.Signing
-        val busy = signing || leaving != null || asking != null
-        val shell: () -> Unit = { nav.replaceAll(MainShellScreen(startSection = startSection)) }
+        val busy = signing || leaving != null || asking != null || requesting != null || settingCode != null
 
         BoxWithConstraints(
             modifier = Modifier
@@ -230,7 +245,7 @@ class AccountPickerScreen(
                                     // (3.C16, 3.C20): with a code, nothing
                                     // opens until the server takes it.
                                     when (val opening = openAccount(container, account.id, OpenedBy.Pick)) {
-                                        Opening.Opened -> shell()
+                                        Opening.Opened -> opened(account.id)
                                         is Opening.CodeAsked -> {
                                             needsServer[account.id] = !opening.reachable
                                             asking = account.id
@@ -267,7 +282,7 @@ class AccountPickerScreen(
                     account = acct,
                     onOpened = {
                         asking = null
-                        shell()
+                        opened(acct.id)
                     },
                     onSignInRefused = {
                         asking = null
@@ -276,6 +291,39 @@ class AccountPickerScreen(
                     onDismiss = { asking = null },
                 )
             }
+        }
+
+        requesting?.let { (acct, limited) ->
+            CodeRequestDialog(
+                limited = limited,
+                device = LocalDeviceKind.current,
+                onNotNow = {
+                    requesting = null
+                    shell()
+                },
+                onSetACode = {
+                    requesting = null
+                    settingCode = acct
+                },
+            )
+        }
+        settingCode?.let { acct ->
+            cloud.nalet.chino.mobile.ui.profile.LockCodeDialog(
+                account = acct,
+                kind = cloud.nalet.chino.mobile.ui.profile.LockDialogKind.Set,
+                onDone = {
+                    settingCode = null
+                    shell()
+                },
+                onKeepsNoCodes = {
+                    settingCode = null
+                    shell()
+                },
+                onDismiss = {
+                    settingCode = null
+                    shell()
+                },
+            )
         }
 
         pendingRemoval?.let { acct ->

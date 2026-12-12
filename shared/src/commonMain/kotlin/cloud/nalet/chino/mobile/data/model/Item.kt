@@ -207,10 +207,15 @@ data class Me(
 )
 
 /** What an account may do, as `GET /v1/me` says it; a right it doesn't
- *  carry is null. Only the rating cap is read by the app. */
+ *  carry is null. The app reads the rating cap, and the other limits for
+ *  the request to set a code (chino, section 3.5.6). */
 @Serializable
 data class MeRights(
     val maxRating: Int? = null,
+    /** The libraries the account may see; null for all of them. */
+    val libraries: List<String>? = null,
+    /** Whether the account may download; null where not said. */
+    val downloads: Boolean? = null,
 )
 
 /** Whether the account has a code. Never the code. */
