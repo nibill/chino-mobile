@@ -1,5 +1,7 @@
 package cloud.nalet.chino.mobile.ui.detail
 
+import cloud.nalet.chino.mobile.ui.components.CardPlace
+import cloud.nalet.chino.mobile.ui.components.cardWords
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.style.TextAlign
@@ -1548,8 +1550,10 @@ private fun MoreLikeThisSection(
     }
 }
 
+/** A card of "more like this"; internal for the test that holds an addon's
+ *  section's cards as high as it, their words level with its (19.C20). */
 @Composable
-private fun SimilarCard(
+internal fun SimilarCard(
     item: Item,
     baseUrl: String,
     streamToken: String,
@@ -1571,32 +1575,33 @@ private fun SimilarCard(
                 .aspectRatio(2f / 3f)
                 .background(ChinoBg2),
         )
-        Column(modifier = Modifier.padding(8.dp)) {
+        // More like this's words, which an addon's section after it shares
+        // (CardWords).
+        val words = cardWords(CardPlace.MoreLikeThis)
+        Column(modifier = Modifier.padding(words.padding)) {
             // MediaCard's h3 on the web: the heading face.
             Text(
                 text = item.title,
                 color = ChinoFg2,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = ChinoHeading,
+                style = words.title,
             )
             // year • rating, rating in blue — matches web MediaCard.tsx
             // L222-230 (the same card "More like this" reuses on web).
             val ratingText = item.rating?.let { ((it * 10).toInt() / 10.0).toString() }
             if (item.year != null || ratingText != null) {
                 Row(
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = words.gap),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     item.year?.let {
-                        Text(it.toString(), color = ChinoMuted, fontSize = 12.sp)
+                        Text(it.toString(), color = ChinoMuted, style = words.line)
                     }
                     ratingText?.let {
-                        if (item.year != null) Text("•", color = ChinoMuted, fontSize = 12.sp)
-                        Text(it, color = ChinoCloudBlue, fontSize = 12.sp)
+                        if (item.year != null) Text("•", color = ChinoMuted, style = words.line)
+                        Text(it, color = ChinoCloudBlue, style = words.line)
                     }
                 }
             }

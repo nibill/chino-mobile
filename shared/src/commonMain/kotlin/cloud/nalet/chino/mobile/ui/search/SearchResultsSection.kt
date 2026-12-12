@@ -1,5 +1,7 @@
 package cloud.nalet.chino.mobile.ui.search
 
+import cloud.nalet.chino.mobile.ui.components.CardPlace
+import cloud.nalet.chino.mobile.ui.components.cardWords
 import cloud.nalet.chino.mobile.ui.components.CardStatusMarks
 import androidx.compose.ui.graphics.RectangleShape
 
@@ -325,7 +327,7 @@ private fun PersonRow(person: Person, portraitUrl: String?, onClick: () -> Unit)
 }
 
 /** A library title's card in search; internal for the test that holds an
- *  addon's cards as high as it (19.C20). */
+ *  addon's cards as high as it, its words level with theirs (19.C20). */
 @Composable
 internal fun SearchCard(
     item: Item,
@@ -356,35 +358,36 @@ internal fun SearchCard(
             // Its status marks: in the Watchlist, watched.
             CardStatusMarks(itemId = item.id, watched = item.watchedAt != null)
         }
+        // Search's words, which an addon's group under the titles shares
+        // (CardWords).
+        val words = cardWords(CardPlace.Search)
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(words.padding),
+            verticalArrangement = Arrangement.spacedBy(words.gap),
         ) {
             // MediaCard's h3 on the web: the heading face.
             Text(
                 text = item.title,
                 color = ChinoFg2,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = ChinoHeading,
+                style = words.title,
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item.year?.let {
-                    Text(it.toString(), color = ChinoMuted, fontSize = 12.sp)
+                    Text(it.toString(), color = ChinoMuted, style = words.line)
                 }
                 item.rating?.let { r ->
                     if (item.year != null) {
-                        Text("•", color = ChinoMuted, fontSize = 12.sp)
+                        Text("•", color = ChinoMuted, style = words.line)
                     }
                     Text(
                         text = ((r * 10).toInt() / 10.0).toString(),
                         color = ChinoCloudBlue,
-                        fontSize = 12.sp,
+                        style = words.line,
                     )
                 }
             }

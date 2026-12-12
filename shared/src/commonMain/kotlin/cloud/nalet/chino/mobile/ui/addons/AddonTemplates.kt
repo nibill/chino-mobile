@@ -1,5 +1,6 @@
 package cloud.nalet.chino.mobile.ui.addons
 
+import cloud.nalet.chino.mobile.ui.components.CardPlace
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -86,7 +87,7 @@ fun factValue(fact: Fact, now: Long, offset: (Long) -> Long = ::utcOffsetMillis)
 
 /** `cards`: one line of up to 20 cards, scrolling sideways, under the
  *  heading that names the addon - a group in search, a section on a title's
- *  page. */
+ *  page - its cards in the words of the library's card of that [place]. */
 @Composable
 fun CardsTemplate(
     addonTitle: String,
@@ -97,10 +98,11 @@ fun CardsTemplate(
     onOpen: OnOpen?,
     headingSize: Int = 24,
     gap: Dp = 16.dp,
+    place: CardPlace = CardPlace.Row,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         AddonHeading(addonTitle, title, headingSize)
-        AddonCardLine(items, cardWidth, origin, onOpen, gap = gap)
+        AddonCardLine(items, cardWidth, origin, onOpen, gap = gap, place = place)
     }
 }
 

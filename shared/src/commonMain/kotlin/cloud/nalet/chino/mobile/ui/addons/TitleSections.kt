@@ -1,5 +1,6 @@
 package cloud.nalet.chino.mobile.ui.addons
 
+import cloud.nalet.chino.mobile.ui.components.CardPlace
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -54,6 +55,8 @@ fun TitleSections(titleId: String) {
                     cardGap = SECTION_CARD_GAP,
                     headingSize = 24,
                     opens = rememberAddonOpens(c.addon),
+                    // The words of more like this before it.
+                    place = CardPlace.MoreLikeThis,
                 )
             }
         }

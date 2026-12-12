@@ -1,5 +1,7 @@
 package cloud.nalet.chino.mobile.ui.addons
 
+import cloud.nalet.chino.mobile.ui.components.CardPlace
+import cloud.nalet.chino.mobile.ui.components.cardWords
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -271,8 +273,18 @@ fun cardSaid(card: Card): String = listOf(card.title, card.line, card.badge?.tex
  * its content has one.
  */
 @Composable
-fun AddonCard(card: Card, width: Dp, origin: String?, onOpen: OnOpen?, modifier: Modifier = Modifier, places: CardPlaces = OWN_PLACES) {
+fun AddonCard(
+    card: Card,
+    width: Dp,
+    origin: String?,
+    onOpen: OnOpen?,
+    modifier: Modifier = Modifier,
+    places: CardPlaces = OWN_PLACES,
+    place: CardPlace = CardPlace.Row,
+) {
     val face = cardFace(card, places)
+    // The words of the library's card of its place (19.C20).
+    val words = cardWords(place)
     val open = card.open
     val opens = open != null && onOpen != null
     Column(
@@ -284,18 +296,19 @@ fun AddonCard(card: Card, width: Dp, origin: String?, onOpen: OnOpen?, modifier:
             .clearAndSetSemantics { contentDescription = cardSaid(card) },
     ) {
         AddonPicture(card.picture, card.title, origin, Modifier.fillMaxWidth().aspectRatio(2f / 3f))
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(
+            modifier = Modifier.heightIn(min = words.minHeight).padding(words.padding),
+            verticalArrangement = Arrangement.spacedBy(words.gap),
+        ) {
             Text(
                 text = card.title,
                 color = ChinoFg2,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = ChinoHeading,
+                style = words.title,
             )
             // Its line, or the line's place, empty.
-            Text(face.line, color = ChinoMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(face.line, color = ChinoMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, style = words.line)
             when (face.badge) {
                 BadgePlace.Shown -> AddonBadge(card.badge!!, Modifier.padding(top = 4.dp))
                 // A badge's place, as high as one, and nothing in it.
@@ -310,7 +323,8 @@ fun AddonCard(card: Card, width: Dp, origin: String?, onOpen: OnOpen?, modifier:
  * One line of cards, scrolling sideways, as chino's own rows hold them: up
  * to 20, at [cardWidth], [gap] apart, starting at [start] from the screen's
  * edge as the rows around it do. Every card keeps the [places] of its
- * content: the line's own cards' where they are left out.
+ * content: the line's own cards' where they are left out; its words are the
+ * library card's of its [place].
  */
 @Composable
 fun AddonCardLine(
@@ -322,6 +336,7 @@ fun AddonCardLine(
     padding: PaddingValues = PaddingValues(0.dp),
     modifier: Modifier = Modifier,
     places: CardPlaces? = null,
+    place: CardPlace = CardPlace.Row,
 ) {
     val kept = places ?: cardPlaces(listOf(items))
     LazyRow(
@@ -329,7 +344,7 @@ fun AddonCardLine(
         contentPadding = padding,
         horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
-        itemsIndexed(items) { _, card -> AddonCard(card, cardWidth, origin, onOpen, places = kept) }
+        itemsIndexed(items) { _, card -> AddonCard(card, cardWidth, origin, onOpen, places = kept, place = place) }
     }
 }
 

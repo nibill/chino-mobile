@@ -923,6 +923,7 @@ fun MediaCard(
     // Any action wires the overflow affordance. When ONLY the watched
     // toggle is wired, the menu still appears.
     val hasMenu = onRemoveFromContinueWatching != null || onToggleWatched != null || onPlay != null
+    val words = cardWords(CardPlace.Row)
     // Drives the card's menu, opened by a long-press on the card (no button
     // drawn over the artwork).
     var menuOpen by remember { mutableStateOf(false) }
@@ -1015,23 +1016,21 @@ fun MediaCard(
             // so every card in a row is the SAME total height regardless of
             // whether it has a subtitle. Without this, Continue-Watching movies
             // (title only) render shorter than episodes (title + SxxExx line).
-            // 12dp top + 24 title + 4 gap + 20 meta + 12 bottom = 72dp.
+            // 12dp top + 24 title + 4 gap + 20 meta + 12 bottom = 72dp: a
+            // row's words, which an addon's card on a page shares (CardWords).
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 72.dp)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .heightIn(min = words.minHeight)
+                .padding(words.padding),
+            verticalArrangement = Arrangement.spacedBy(words.gap),
         ) {
             // The web's h3: the heading face, one line.
             Text(
                 text = item.title,
                 color = ChinoFg2,
-                fontSize = 16.sp,
-                lineHeight = 24.sp,
-                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                style = ChinoHeading,
+                style = words.title,
             )
             if (episodeBadge != null) {
                 // Web: SxxExx in #58a6ff, · separator + episode title in
@@ -1043,16 +1042,14 @@ fun MediaCard(
                     Text(
                         text = episodeCode(episodeBadge.season, episodeBadge.episode, episodeBadge.episodeEnd),
                         color = ChinoCloudBlue,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
+                        style = words.line,
                     )
                     episodeBadge.episodeTitle?.let { epTitle ->
-                        Text("·", color = ChinoMuted, fontSize = 14.sp, lineHeight = 20.sp)
+                        Text("·", color = ChinoMuted, style = words.line)
                         Text(
                             text = epTitle,
                             color = ChinoMuted,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
+                            style = words.line,
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         )
@@ -1066,17 +1063,16 @@ fun MediaCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         item.year?.let {
-                            Text(it.toString(), color = ChinoMuted, fontSize = 14.sp, lineHeight = 20.sp)
+                            Text(it.toString(), color = ChinoMuted, style = words.line)
                         }
                         item.rating?.let { r ->
                             if (item.year != null) {
-                                Text("•", color = ChinoMuted, fontSize = 14.sp, lineHeight = 20.sp)
+                                Text("•", color = ChinoMuted, style = words.line)
                             }
                             Text(
                                 text = ((r * 10).toInt() / 10.0).toString(),
                                 color = ChinoCloudBlue,
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp,
+                                style = words.line,
                             )
                         }
                     }

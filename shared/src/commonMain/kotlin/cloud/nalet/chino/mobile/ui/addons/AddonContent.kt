@@ -1,5 +1,6 @@
 package cloud.nalet.chino.mobile.ui.addons
 
+import cloud.nalet.chino.mobile.ui.components.CardPlace
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -133,6 +134,8 @@ fun AddonShown(
     busy: Busy? = null,
     notice: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
+    /** Where its cards stand: their words are the library card's there. */
+    place: CardPlace = CardPlace.Row,
 ) {
     val container = LocalAppContainer.current
     val origin = remember(container) { container.picturesOrigin() }
@@ -161,6 +164,7 @@ fun AddonShown(
                     onOpen = onOpen,
                     headingSize = headingSize,
                     gap = cardGap,
+                    place = place,
                 )
                 is ContributionContent.Facts -> FactsTemplate(contribution.addonTitle, contribution.title, content.facts, headingSize)
                 is ContributionContent.Rows -> RowsTemplate(content.rows, cardWidth, origin, onOpen)

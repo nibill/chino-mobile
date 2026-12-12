@@ -1,5 +1,6 @@
 package cloud.nalet.chino.mobile.ui.addons
 
+import cloud.nalet.chino.mobile.ui.components.CardPlace
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.padding
@@ -116,6 +117,8 @@ fun AddonSearchGroup(group: SearchGroupNow, modifier: Modifier = Modifier) {
             cardGap = SEARCH_POSTER_GAP_DP.dp,
             headingSize = 18,
             opens = rememberAddonOpens(group.contribution.addon),
+            // The words of search's titles above it.
+            place = CardPlace.Search,
         )
     }
 }

@@ -27,6 +27,8 @@ import cloud.nalet.chino.mobile.data.addons.Tone
 import cloud.nalet.chino.mobile.data.model.Item
 import cloud.nalet.chino.mobile.data.addons.searchPosterWidth
 import cloud.nalet.chino.mobile.ui.search.SearchCard
+import cloud.nalet.chino.mobile.ui.detail.SimilarCard
+import cloud.nalet.chino.mobile.ui.components.CardPlace
 import androidx.compose.foundation.layout.width
 import cloud.nalet.chino.mobile.ui.theme.ChinoTheme
 import org.junit.Rule
@@ -41,8 +43,10 @@ import kotlin.test.assertEquals
  * An addon's cards as drawn are one size (the specification, chino, 19.6;
  * change 19.C20): every card of a line, and of a page's rows together, ends
  * on one edge, with its title, its line and its badge level with the
- * others'; without a badge a group's cards in search are as high as the
- * library's titles there. The titles are invented.
+ * others'; and a card without a badge is the library's card of its place,
+ * as high and its words on the same lines: search's titles for a group in
+ * search, more like this for a section on a title's page. The titles are
+ * invented.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h2400dp-xhdpi")
@@ -84,13 +88,16 @@ class AddonCardsDrawnTest {
         assertEquals(1, at.values.map { it.height }.distinct().size, "the cards' heights ${at.mapValues { it.value.height }}")
     }
 
-    @Test
-    fun change19_C20_withoutABadgeAGroupsCardsAreAsHighAsTheLibrarysInSearch() {
-        // Search's width for a poster, where a group's cards stand under the
-        // library's titles.
-        val width = searchPosterWidth(328f).dp
-        val cards = listOf(card("Harbour", "2011"), card("Quiet Hills", ""))
-        val film = Item(id = "m1", title = "Lighthouse", kind = "movie", year = 2012)
+    private val film = Item(id = "m1", title = "Lighthouse", kind = "movie", year = 2012)
+
+    /**
+     * [library], the library's card of a place, and a line of the addon's
+     * cards without a badge in [place], [width] wide, one under the other:
+     * the addon's exactly as high as the library's, their titles and lines
+     * on the same lines.
+     */
+    private fun theLibrarysCardOf(place: CardPlace, width: androidx.compose.ui.unit.Dp, library: @androidx.compose.runtime.Composable () -> Unit) {
+        val cards = listOf(card("Harbour", "2011"), card("Quiet Hills", "2009"))
         val app = RuntimeEnvironment.getApplication() as Application
         val c = AppContainer(
             buildConfig = AppConfig(flavor = AppConfig.Flavor.PROD, apiBaseUrl = "", oidcIssuer = "", oidcClientId = "chino", displayName = "Chino"),
@@ -104,14 +111,38 @@ class AddonCardsDrawnTest {
             CompositionLocalProvider(LocalAppContainer provides c) {
                 ChinoTheme {
                     Column {
-                        Row(Modifier.testTag("library")) { Column(Modifier.width(width)) { SearchCard(film, "", "", onClick = {}) } }
-                        AddonCardLine(cards, width, origin = null, onOpen = null)
+                        Row(Modifier.testTag("library")) { library() }
+                        AddonCardLine(cards, width, origin = null, onOpen = null, place = place)
                     }
                 }
             }
         }
-        val library = compose.onNodeWithTag("library").fetchSemanticsNode().boundsInRoot
-        val at = bounds("Harbour", "Quiet Hills")
-        at.forEach { (t, r) -> assertEquals(library.height, r.height, 1f, "$t beside the library's ${library.height}") }
+        val lib = compose.onNodeWithTag("library").fetchSemanticsNode().boundsInRoot
+        val libTitle = text("Lighthouse")
+        val libLine = text("2012")
+        for ((title, line) in listOf("Harbour" to "2011", "Quiet Hills" to "2009")) {
+            val card = compose.onNode(hasContentDescription(title, substring = true)).fetchSemanticsNode().boundsInRoot
+            assertEquals(lib.height, card.height, 0.5f, "$title as high as the library's")
+            val t = text(title)
+            val l = text(line)
+            assertEquals(libTitle.top - lib.top, t.top - card.top, 0.5f, "$title's title on the library's title's line")
+            assertEquals(libTitle.height, t.height, 0.5f, "$title's title as high as the library's")
+            assertEquals(libLine.top - lib.top, l.top - card.top, 0.5f, "$title's line on the library's line")
+            assertEquals(libLine.height, l.height, 0.5f, "$title's line as high as the library's")
+        }
     }
+
+    private fun text(words: String) = compose.onNode(hasText(words), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+    @Test
+    fun change19_C20_inSearchAGroupsCardIsTheLibrarysCardOfSearch() {
+        // Search's width for a poster, where a group's cards stand under the
+        // library's titles.
+        val width = searchPosterWidth(328f).dp
+        theLibrarysCardOf(CardPlace.Search, width) { Column(Modifier.width(width)) { SearchCard(film, "", "", onClick = {}) } }
+    }
+
+    @Test
+    fun change19_C20_onATitlesPageASectionsCardIsTheCardOfMoreLikeThis() =
+        theLibrarysCardOf(CardPlace.MoreLikeThis, 168.dp) { SimilarCard(film, "", "", onClick = {}) }
 }
