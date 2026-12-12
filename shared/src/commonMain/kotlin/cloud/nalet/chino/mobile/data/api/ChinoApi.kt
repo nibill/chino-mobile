@@ -1007,8 +1007,13 @@ data class FeedbackReport(
 data class FeedbackResponse(
     /** Server-side bug ticket id. */
     val id: Long,
-    val url: String,
+    /** The ticket's page, when the server names it: absent or empty when its
+     *  tracker is not to be named to the app. Read it through [link]. */
+    val url: String? = null,
     /** True when the server deduplicated onto an existing ticket (HTTP 200)
      *  instead of opening a new one (HTTP 201). */
     val duplicate: Boolean = false,
-)
+) {
+    /** The ticket's page to show, or null: none where [url] is absent or blank. */
+    val link: String? get() = url?.takeIf { it.isNotBlank() }
+}
