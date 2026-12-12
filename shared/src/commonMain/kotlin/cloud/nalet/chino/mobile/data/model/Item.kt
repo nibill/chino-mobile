@@ -194,9 +194,27 @@ data class ItemsPage(
     val items: List<Item> = emptyList(),
 )
 
-/** GET /v1/me echoes the caller's OIDC subject and nothing else; the
- *  account's name and email come from the IdP's userinfo, not from here. */
+/** GET /v1/me: the caller's subject, its name as the bearer gives it, the
+ *  rights chino-api read for it, and whether it has a code (the account
+ *  lock). An older chino-api answers the subject alone: [rights] and [lock]
+ *  are null then. The email comes from the IdP's userinfo, not from here. */
 @Serializable
 data class Me(
     val sub: String,
+    val name: String? = null,
+    val rights: MeRights? = null,
+    val lock: MeLock? = null,
+)
+
+/** What an account may do, as `GET /v1/me` says it; a right it doesn't
+ *  carry is null. Only the rating cap is read by the app. */
+@Serializable
+data class MeRights(
+    val maxRating: Int? = null,
+)
+
+/** Whether the account has a code. Never the code. */
+@Serializable
+data class MeLock(
+    val set: Boolean = false,
 )

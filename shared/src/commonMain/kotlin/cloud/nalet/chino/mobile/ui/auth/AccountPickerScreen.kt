@@ -78,7 +78,6 @@ import cloud.nalet.chino.mobile.data.downloads.accountRemovedSentence
 import cloud.nalet.chino.mobile.data.downloads.castingStopsSentence
 import cloud.nalet.chino.mobile.data.downloads.pickerHintLine
 import cloud.nalet.chino.mobile.ui.downloads.removeFromThisPhone
-import cloud.nalet.chino.mobile.ui.downloads.switchAccount
 import cloud.nalet.chino.mobile.ui.components.QuestionDialog
 import cloud.nalet.chino.mobile.ui.components.SystemBackHandler
 import com.composables.icons.lucide.Lucide
@@ -187,21 +186,24 @@ class AccountPickerScreen(
                     }
                 }
 
+                // The blue frame: the account open now, or, where none is -
+                // the one open went (3.C20) - the one used last.
+                val framed = activeId ?: accounts.firstOrNull()?.id
                 items(accounts, key = { it.id }) { account ->
                     AccountTile(
                         account = account,
-                        isActive = account.id == activeId,
+                        isActive = account.id == framed,
                         enabled = !busy,
                         switching = leaving == account.id && pendingRemoval == null,
                         onSelect = {
                             if (leaving == null) {
                                 leaving = account.id
                                 scope.launch {
-                                    // Another account in its place: the one
-                                    // casting stops, its last position written
-                                    // first, and a toast says so - the switch
-                                    // asks nothing.
-                                    switchAccount(container, from = activeId, to = account.id)
+                                    // Opened where every account opens
+                                    // (3.C20): the one casting stops, its
+                                    // last position written first, and a
+                                    // toast says so.
+                                    openAccount(container, account.id, OpenedBy.Pick)
                                     nav.replaceAll(MainShellScreen(startSection = startSection))
                                 }
                             }
@@ -237,14 +239,18 @@ class AccountPickerScreen(
                         scope.launch {
                             // An explicit removal on this phone: casting
                             // stops, its downloads go, as the question said.
+                            val wasOpen = acct.id == store.snapshotBlocking().activeAccount?.id
                             removeFromThisPhone(container, acct.id, castingSaid = castingTo != null)
                             val remaining = store.snapshotBlocking().accounts
                             pendingRemoval = null
                             leaving = null
                             // Removing the last account leaves nobody to
                             // pick — fall through to Auth, matching App.kt's
-                            // boot gate.
+                            // boot gate. The account open removed, nobody is
+                            // open (3.C20): who's watching alone, with no
+                            // screen of it under to go back to.
                             if (remaining.isEmpty()) nav.replaceAll(AuthScreen())
+                            else if (wasOpen && nav.size > 1) nav.replaceAll(AccountPickerScreen(startSection))
                         }
                     }
                 },

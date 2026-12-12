@@ -161,7 +161,41 @@ class ChinoApi(private val http: HttpClient) {
         }
     }
 
-    suspend fun me(): Me = http.get("v1/me").body()
+    /** GET /v1/me: who the account is, what it may do, and whether it has a
+     *  code - asked as [bearer], an account's own, where given; else as the
+     *  account signed in. */
+    suspend fun me(bearer: String? = null): Me = http.get("v1/me") { bearer?.let { asAccount(it) } }.body()
+
+    /** POST /v1/me/lock/check: whether [code] is the code of the account
+     *  [bearer] is - the one being chosen, never the one signed in - counted
+     *  as a try from [device] (the app's installation id). The code goes in
+     *  the body alone ([lockAnswer]). */
+    suspend fun checkLock(bearer: String, code: String, device: String): LockAnswer = lockAnswer {
+        http.post("v1/me/lock/check") {
+            contentType(ContentType.Application.Json)
+            setBody(kotlinx.serialization.json.buildJsonObject {
+                put("code", kotlinx.serialization.json.JsonPrimitive(code))
+                put("device", kotlinx.serialization.json.JsonPrimitive(device))
+            })
+            asAccount(bearer)
+        }
+    }
+
+    /** PUT /v1/me/lock: sets [code] as the code of the account [bearer] is,
+     *  or removes it where [code] is null; [current], the code set now, where
+     *  one is set (a sign-in at most 5 minutes old stands in for it). `code`
+     *  is always named, null too: a body without it changes nothing. */
+    suspend fun changeLock(bearer: String, code: String?, current: String?, device: String): LockAnswer = lockAnswer {
+        http.put("v1/me/lock") {
+            contentType(ContentType.Application.Json)
+            setBody(kotlinx.serialization.json.buildJsonObject {
+                put("code", code?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
+                current?.let { put("current", kotlinx.serialization.json.JsonPrimitive(it)) }
+                put("device", kotlinx.serialization.json.JsonPrimitive(device))
+            })
+            asAccount(bearer)
+        }
+    }
 
     /** GET /v1/me/settings: what the account keeps on the server, the same
      *  on every device it signs in on (change 16.C25 of the specification),

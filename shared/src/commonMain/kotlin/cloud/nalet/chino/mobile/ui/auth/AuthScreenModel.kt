@@ -9,7 +9,6 @@ import cloud.nalet.chino.mobile.data.auth.Account
 import cloud.nalet.chino.mobile.data.auth.SignInLauncher
 import cloud.nalet.chino.mobile.data.auth.SignInResult
 import cloud.nalet.chino.mobile.data.refreshServerConfig
-import cloud.nalet.chino.mobile.ui.downloads.leaveCastingOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -81,12 +80,12 @@ class AuthScreenModel(private val container: AppContainer) : ScreenModel {
                         expiresAtEpochMillis = tokens.expiresAtEpochMillis,
                         lastUsedAt = currentTimeMillis(),
                     )
-                    // Another account signed in in its place - "Add account"
-                    // in the picker is a switch: the one casting stops, its
-                    // last position written first, and a toast says so.
-                    accountLeavingFor(container.accountStore.snapshotBlocking().activeAccount?.id, account.id)
-                        ?.let { leaveCastingOf(container, it) }
-                    container.accountStore.addOrUpdate(account, setActive = true)
+                    // Kept, then opened where every account opens (3.C20):
+                    // another account signed in in its place - "Add account"
+                    // in the picker is a switch - stops casting, its last
+                    // position written first, and a toast says so.
+                    container.accountStore.addOrUpdate(account)
+                    openAccount(container, account.id, OpenedBy.SignIn)
                     container.telemetry.event(
                         "auth_signin_completed",
                         extra = mapOf("account_sub" to account.id),

@@ -8,3 +8,7 @@ package cloud.nalet.chino.mobile
  * for one function.
  */
 expect fun sha256Hex(input: String): String
+
+/** [size] bytes from the platform's secure random source: the app's
+ *  installation id is made of them. */
+expect fun secureRandomBytes(size: Int): ByteArray

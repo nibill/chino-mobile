@@ -8,6 +8,8 @@ import cloud.nalet.chino.mobile.data.PlatformSettingsStoreFactory
 import cloud.nalet.chino.mobile.data.auth.Account
 import cloud.nalet.chino.mobile.data.auth.PlatformAccountStoreFactory
 import cloud.nalet.chino.mobile.data.auth.PlatformTokenStoreFactory
+import cloud.nalet.chino.mobile.ui.auth.OpenedBy
+import cloud.nalet.chino.mobile.ui.auth.openAccount
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -112,7 +114,7 @@ class LeavingRunsToItsEndTest {
         }
         val tv = SlowTv()
         c.leaveCasting = tv.leave
-        startThenLeaveTheScreen(tv) { switchAccount(c, from = "ben", to = "anna") }
+        startThenLeaveTheScreen(tv) { openAccount(c, "anna", OpenedBy.Pick) }
         // The account before left the TV, and the other is signed in.
         assertEquals(listOf("ben"), tv.left)
         assertEquals("anna", c.accountStore.snapshotBlocking().activeAccount?.id)
@@ -155,7 +157,7 @@ class LeavingRunsToItsEndTest {
         val tv = SlowTv()
         tv.release.complete(Unit)
         c.leaveCasting = tv.leave
-        runBlocking { switchAccount(c, from = "anna", to = "anna") }
+        runBlocking { openAccount(c, "anna", OpenedBy.Pick) }
         assertTrue(tv.left.isEmpty())
         assertEquals("anna", c.accountStore.snapshotBlocking().activeAccount?.id)
     }

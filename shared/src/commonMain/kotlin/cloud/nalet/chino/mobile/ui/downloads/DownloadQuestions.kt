@@ -81,14 +81,6 @@ suspend fun signInAgain(container: AppContainer, accountId: String) = toItsEnd {
     container.contributions.forget(accountId)
 }
 
-/** [to] made the account signed in, in [from]'s place where another was:
- *  the one casting stops, its last position written first, and a toast says
- *  so - a switch asks nothing. Runs to its end once started. */
-suspend fun switchAccount(container: AppContainer, from: String?, to: String) = toItsEnd {
-    from?.takeIf { it != to }?.let { leaveCastingOf(container, it) }
-    container.accountStore.setActive(to)
-}
-
 /** [accountId] leaves the phone - signed out, removed, another account in
  *  its place, deleted - while it casts: its last position on the TV is
  *  written as it, and casting stops; "Stopped casting on {device}." where

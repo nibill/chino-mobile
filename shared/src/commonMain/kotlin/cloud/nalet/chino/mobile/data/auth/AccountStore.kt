@@ -24,10 +24,17 @@ interface AccountStore {
     val activeAccountId: Flow<String?>
     val activeAccount: Flow<Account?>
 
-    /** Append a new account or update tokens of an existing one (matched by id).
-     *  Pass [setActive] = true to make it the picker default after add. */
+    /** Append a new account or update tokens of an existing one (matched by
+     *  id), keeping what the server last said of its code and its cap where
+     *  [account] says nothing of them. [setActive] makes it the active one at
+     *  once: for a test's setup and the legacy migration only. In the app an
+     *  account becomes the active one in one place, where the code is asked
+     *  ([cloud.nalet.chino.mobile.ui.auth.openAccount], change 3.C20). */
     suspend fun addOrUpdate(account: Account, setActive: Boolean = false)
 
+    /** Removes [id]. Where it was the active account, nobody is active after
+     *  it: never the next account on the device (change 3.C20). The caller
+     *  opens who's watching, or sign in where nobody is left. */
     suspend fun remove(id: String)
 
     /** Removes [id], an account the server deleted, and says which it was,
@@ -36,7 +43,22 @@ interface AccountStore {
      *  or [RemovedAccount.WasOther]; null where it is not here. */
     suspend fun removeDeleted(id: String): RemovedAccount?
 
+    /** Makes [id] the active account. Called by
+     *  [cloud.nalet.chino.mobile.ui.auth.openAccount] alone, the one place
+     *  where an account opens (change 3.C20). */
     suspend fun setActive(id: String)
+
+    /** Keeps what the server said, asked as [id], of the account's code and
+     *  its rating cap ([Account.lockSet], [Account.capped]); nothing else of
+     *  the account changes. Nothing where [id] isn't on the device. */
+    suspend fun keepLockAndCap(id: String, lockSet: Boolean?, capped: Boolean?)
+
+    /** The app's installation id: 16 random bytes as 32 lower-case hex
+     *  digits, made the first time it is asked for and kept with the
+     *  accounts, through every sign-out, removal and change of server. It is
+     *  the `device` the account lock counts wrong tries by (people.md, What
+     *  chino-api keeps and checks). */
+    suspend fun installationId(): String
 
     /** Synchronous snapshot of the current state — used by the navigator on
      *  its very first composition to pick the right start destination

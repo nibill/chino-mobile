@@ -28,6 +28,16 @@ data class Account(
     val refreshToken: String?,
     val expiresAtEpochMillis: Long,
     val lastUsedAt: Long,
+    /** Whether the account has a code (the account lock), as the server
+     *  last said it when asked as this account (`GET /api/v1/me`); null
+     *  while it was never asked. Kept for when the server can't be reached:
+     *  an account whose last answer said it has a code can't be chosen
+     *  then (the specification, chino, section 3.5.5). Never the code. */
+    @SerialName("lock_set") val lockSet: Boolean? = null,
+    /** Whether the account has a rating cap, as the server last said it
+     *  (`rights.maxRating`); null while it was never asked, or where the
+     *  server says nothing of rights. Never read from a token. */
+    @SerialName("capped") val capped: Boolean? = null,
 )
 
 /** Persisted blob — public visibility because [BaseAccountStore]'s
@@ -37,4 +47,7 @@ data class Account(
 data class AccountStoreBlob(
     @SerialName("accounts") val accounts: List<Account> = emptyList(),
     @SerialName("active_id") val activeId: String? = null,
+    /** The app's installation id ([AccountStore.installationId]): made once,
+     *  kept through every sign-out and change of server. */
+    @SerialName("installation_id") val installationId: String? = null,
 )

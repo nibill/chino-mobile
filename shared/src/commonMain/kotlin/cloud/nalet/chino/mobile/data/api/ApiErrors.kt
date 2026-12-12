@@ -32,6 +32,12 @@ class ApiStatusException(
     /** chino-api's 401 `{"error":"account_deleted",…}`: the server has
      *  deleted the account the request went out for ([saysAccountDeleted]). */
     val accountDeleted: Boolean = false,
+    /** The `values` of an answer in the form of ADR-0023, part 4 - the
+     *  account lock's `triesLeft` and `retryAfterSeconds` - each as its
+     *  text; empty where the body has none. */
+    val values: Map<String, String> = emptyMap(),
+    /** The answer's `Retry-After` header, where it has one. */
+    val retryAfter: String? = null,
 ) : Exception(
     buildString {
         append(path).append(": HTTP ").append(status)
@@ -54,7 +60,16 @@ internal suspend fun HttpResponse.apiStatusException(): ApiStatusException {
         serverMessage(text),
         personMessage(text),
         accountDeleted = saysAccountDeleted(status.value, text),
+        values = valuesOf(text),
+        retryAfter = headers[io.ktor.http.HttpHeaders.RetryAfter],
     )
+}
+
+/** The `values` of a JSON body, each a number or a word, as text. */
+private fun valuesOf(text: String): Map<String, String> {
+    if (!text.startsWith("{")) return emptyMap()
+    val values = runCatching { ChinoJson.parseToJsonElement(text).jsonObject["values"]?.jsonObject }.getOrNull() ?: return emptyMap()
+    return values.mapNotNull { (k, v) -> (v as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.let { k to it } }.toMap()
 }
 
 /** chino-api's code for an account whose deletion has begun (section 16.5.6

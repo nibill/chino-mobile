@@ -3,6 +3,7 @@ package cloud.nalet.chino.mobile
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.convert
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.toCValues
@@ -25,4 +26,15 @@ actual fun sha256Hex(input: String): String = memScoped {
             append(v.toString(16))
         }
     }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+actual fun secureRandomBytes(size: Int): ByteArray {
+    val bytes = ByteArray(size)
+    if (size == 0) return bytes
+    val status = bytes.usePinned { pinned ->
+        platform.Security.SecRandomCopyBytes(platform.Security.kSecRandomDefault, size.convert(), pinned.addressOf(0))
+    }
+    check(status == 0) { "no secure random bytes: $status" }
+    return bytes
 }

@@ -62,8 +62,15 @@ abstract class BaseAccountStore : AccountStore {
 
     override suspend fun addOrUpdate(account: Account, setActive: Boolean) = changing.withLock {
         val blob = readBlobBlocking()
+        val before = blob.accounts.firstOrNull { it.id == account.id }
         val without = blob.accounts.filter { it.id != account.id }
-        val updated = (without + account).sortedByDescending { it.lastUsedAt }
+        // A sign-in says nothing of the code or the cap: what the server
+        // said of them last stays until it is asked again.
+        val kept = account.copy(
+            lockSet = account.lockSet ?: before?.lockSet,
+            capped = account.capped ?: before?.capped,
+        )
+        val updated = (without + kept).sortedByDescending { it.lastUsedAt }
         writeBlob(blob.copy(
             accounts = updated,
             activeId = if (setActive) account.id else blob.activeId,
@@ -73,8 +80,24 @@ abstract class BaseAccountStore : AccountStore {
     override suspend fun remove(id: String) = changing.withLock {
         val blob = readBlobBlocking()
         val updated = blob.accounts.filter { it.id != id }
-        val newActive = if (blob.activeId == id) updated.firstOrNull()?.id else blob.activeId
+        // Nobody is active after the active account goes: not the next one,
+        // which may be another person's (change 3.C20). Who's watching
+        // follows, or sign in where nobody is left.
+        val newActive = blob.activeId.takeUnless { it == id }
         writeBlob(blob.copy(accounts = updated, activeId = newActive))
+    }
+
+    override suspend fun keepLockAndCap(id: String, lockSet: Boolean?, capped: Boolean?) = changing.withLock {
+        val blob = readBlobBlocking()
+        if (blob.accounts.none { it.id == id }) return@withLock
+        writeBlob(blob.copy(accounts = blob.accounts.map { if (it.id == id) it.copy(lockSet = lockSet, capped = capped) else it }))
+    }
+
+    override suspend fun installationId(): String = changing.withLock {
+        val blob = readBlobBlocking()
+        blob.installationId?.takeIf { INSTALLATION_ID.matches(it) } ?: newInstallationId().also {
+            writeBlob(blob.copy(installationId = it))
+        }
     }
 
     override suspend fun removeDeleted(id: String): RemovedAccount? = changing.withLock {
@@ -142,3 +165,11 @@ abstract class BaseAccountStore : AccountStore {
         legacy.clear()
     }
 }
+
+/** An installation id as chino-api takes one: 32 hex digits. */
+private val INSTALLATION_ID = Regex("^[0-9a-f]{32}$")
+
+/** A new installation id: 16 random bytes from the platform's secure
+ *  source, as 32 lower-case hex digits. */
+internal fun newInstallationId(): String =
+    cloud.nalet.chino.mobile.secureRandomBytes(16).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
