@@ -6,6 +6,7 @@ import cloud.nalet.chino.mobile.data.api.FeedbackResponse
 import cloud.nalet.chino.mobile.sha256Hex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -41,6 +42,14 @@ class BugReporter(
     /** Own supervisor scope (not appScope) so a failed auto report can never
      *  cancel siblings and reports outlive any screen-model's onCleared. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + backgroundFailures("BugReporter") { this })
+
+    /** Until every auto report launched so far has ended: sent, refused or
+     *  failed - and with it any renewal of the sign-in it asked for. For the
+     *  tests, which must not change what the sign-in service answers while
+     *  a report's renewal is still out (issue 32). */
+    internal suspend fun reportsEnded() {
+        scope.coroutineContext[Job]?.children?.toList()?.forEach { it.join() }
+    }
 
     private val throttle = Mutex()
     private val sentFingerprints = mutableSetOf<String>()

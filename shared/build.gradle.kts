@@ -173,3 +173,12 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
 }
+
+// A test that fails shows its whole stack in the build's log (issue 32): the
+// workflow keeps the log, and the first line alone doesn't say which step threw.
+tasks.withType<Test>().configureEach {
+    testLogging {
+        events(org.gradle.api.tasks.testing.logging.TestLogEvent.FAILED)
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}

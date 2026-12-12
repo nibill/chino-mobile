@@ -183,6 +183,13 @@ class SignInServerErrorTest {
         // In a job in the background that catches nothing, it closes nothing.
         assertTrue(jobThatAsksForTheToken(c).isCancelled, "the job failed")
         assertEquals(emptyList(), uncaught.filter { it.isIoFailure() }, "nothing reaches the uncaught-exception handler")
+        // The job's failure is reported, and the report asks for the token
+        // too, with a renewal of its own (issue 32). Ktor's Auth plugin shares
+        // a renewal that is on its way among the requests that need one: a
+        // call made while the report's is out gets its answer - the outage's -
+        // instead of asking anew. The sign-in service answers again only once
+        // the report has ended.
+        runBlocking { withTimeout(WAIT_MS) { c.bugReporter.reportsEnded() } }
         assertSignedInAsBefore(c)
 
         assertALaterRenewalIsKept(c)
