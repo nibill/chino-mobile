@@ -2,7 +2,9 @@ package cloud.nalet.chino.mobile.data.auth
 
 import cloud.nalet.chino.mobile.data.AppContainer
 import cloud.nalet.chino.mobile.data.api.ApiStatusException
+import cloud.nalet.chino.mobile.data.model.Me
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What the server said of an account's code and its rating cap. */
 data class LockAndCap(
@@ -29,29 +31,53 @@ sealed interface Learned {
  * must be, whoever is signed in - whether the account has a code and a
  * rating cap (`GET /api/v1/me`), and keeps the answer with the account for
  * when the server can't be reached (people.md, In the apps). A server older
- * than the lock says nothing of a code: none, then. Where no answer came,
- * what was kept stands.
+ * than the lock says nothing of a code: none, then. Where no answer came
+ * within [LOCK_ANSWER_MS], what was kept stands.
  */
 suspend fun AppContainer.learnLockAndCap(accountId: String): Learned {
-    val bearer = try {
-        tokenManager.validAccessTokenOf(accountId)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        return Learned.NoAnswer
-    } ?: return Learned.SignInRefused
-    val me = try {
-        chinoApi.me(bearer)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: ApiStatusException) {
-        return if (e.status == 401) Learned.SignInRefused else Learned.NoAnswer
-    } catch (e: Exception) {
-        return Learned.NoAnswer
+    val me = when (val asked = withTimeoutOrNull(LOCK_ANSWER_MS) { askAs(accountId) } ?: Asked.Not(Learned.NoAnswer)) {
+        is Asked.Not -> return asked.learned
+        is Asked.Got -> asked.me
     }
     // An answer for another account than asked is no answer for this one.
     if (me.sub != accountId) return Learned.NoAnswer
     val learned = LockAndCap(lockSet = me.lock?.set == true, capped = me.rights?.let { it.maxRating != null })
     accountStore.keepLockAndCap(accountId, learned.lockSet, learned.capped)
     return Learned.Answer(learned)
+}
+
+/**
+ * How long the app waits for the server's word on an account's code - the
+ * token renewed where it must be and the server's answer together, or a
+ * code checked or set - before it counts as no answer: the state "without
+ * the server" of the specification (chino, section 3.5.5). The API client's
+ * own limits bound the wait for a connection and for each byte, not a name
+ * the network doesn't resolve or an answer that comes a byte at a time.
+ */
+const val LOCK_ANSWER_MS: Long = 10_000L
+
+/** What `GET /api/v1/me` as [accountId] came to: its answer, or why none. */
+private sealed interface Asked {
+    data class Got(val me: Me) : Asked
+
+    data class Not(val learned: Learned) : Asked
+}
+
+private suspend fun AppContainer.askAs(accountId: String): Asked {
+    val bearer = try {
+        tokenManager.validAccessTokenOf(accountId)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        return Asked.Not(Learned.NoAnswer)
+    } ?: return Asked.Not(Learned.SignInRefused)
+    return try {
+        Asked.Got(chinoApi.me(bearer))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: ApiStatusException) {
+        Asked.Not(if (e.status == 401) Learned.SignInRefused else Learned.NoAnswer)
+    } catch (e: Exception) {
+        Asked.Not(Learned.NoAnswer)
+    }
 }

@@ -30,6 +30,9 @@ import cloud.nalet.chino.mobile.data.downloads.startScreen
 import cloud.nalet.chino.mobile.ui.auth.AccountPickerScreen
 import cloud.nalet.chino.mobile.ui.auth.AuthScreen
 import cloud.nalet.chino.mobile.ui.auth.StartOverWhenAccountDeleted
+import cloud.nalet.chino.mobile.ui.auth.WITHOUT_THE_SERVER_THE_OPEN_ACCOUNT_STAYS
+import cloud.nalet.chino.mobile.ui.auth.WhosWatchingAfterAWhile
+import cloud.nalet.chino.mobile.ui.auth.lockHolds
 import cloud.nalet.chino.mobile.ui.downloads.ProvideDeviceKind
 import cloud.nalet.chino.mobile.ui.shell.Section
 import cloud.nalet.chino.mobile.ui.notices.NoticesPolling
@@ -126,7 +129,7 @@ fun App(
                     runCatching { container.progressSync.forgetLastOfTitlesNotOnThePhone() }
                 }
             }
-            BootState(accounts = accts, serverConfigured = configured, reach = reach)
+            BootState(accounts = accts, serverConfigured = configured, reach = reach, lockHolds = lockHolds(accts.accounts))
         }
     }
     // The player tells it how it closed; after it closed by itself, the
@@ -161,6 +164,7 @@ fun App(
                         hasActiveAccount = snapshot.accounts.activeAccount != null,
                         reach = snapshot.reach,
                         downloadsSupported = container.downloadsSupported,
+                        offlineOpensTheOpenAccount = WITHOUT_THE_SERVER_THE_OPEN_ACCOUNT_STAYS,
                     )
                     val initialScreen = when (start) {
                         StartScreen.AddServer -> AddServerScreen()
@@ -174,10 +178,18 @@ fun App(
                     // action meant for the player as it closed by itself does
                     // nothing to the screen it returned to.
                     HoldInputAfterAutoClose(autoCloseGuard) {
-                        Navigator(initialScreen) { navigator ->
+                        // Where an account on the phone has a code (3.C16),
+                        // every start opens where startScreen says: the
+                        // screens of an app the system ended - in an
+                        // account, perhaps, its code given an hour ago - are
+                        // not brought back.
+                        Navigator(initialScreen, key = navigatorKey(snapshot.lockHolds)) { navigator ->
                             // An account the server deleted: the app starts
                             // over, whichever screen is open.
                             StartOverWhenAccountDeleted(navigator)
+                            // Back after 15 minutes away, where an account
+                            // has a code: who's watching (3.C16).
+                            WhosWatchingAfterAWhile(navigator)
                             // The bar while casting, part of the screen's
                             // layout at its foot - a title's page, a person's,
                             // the notices. The shell draws its own above its
@@ -229,7 +241,16 @@ private data class BootState(
     val serverConfigured: Boolean,
     /** Whether the server answered as the app started. */
     val reach: Reach = Reach.Unknown,
+    /** Whether the account lock holds on the phone ([lockHolds]). */
+    val lockHolds: Boolean = false,
 )
+
+/** The navigator's key: where the account lock holds, one of this process's
+ *  own, so that nothing saved by an earlier process is brought back. */
+private fun navigatorKey(lockHolds: Boolean): String = if (lockHolds) "navigator-$PROCESS" else "navigator"
+
+/** This process, as no earlier one was. */
+private val PROCESS: String by lazy { cloud.nalet.chino.mobile.data.auth.newInstallationId() }
 
 @Composable
 private fun StatusBarAccent() {

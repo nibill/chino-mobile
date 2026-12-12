@@ -62,8 +62,13 @@ class AuthScreenModel(private val container: AppContainer) : ScreenModel {
         if (_state.value == AuthUiState.Signing || _state.value == AuthUiState.Checking) return
         _state.value = AuthUiState.Signing
         container.telemetry.event("auth_signin_started")
+        // With an account on the phone already, the password is asked
+        // (prompt=login): add account, sign in again. The browser may still
+        // be signed in as another person, whose account would open around
+        // its code (the specification, chino, section 3.5.5).
+        val askPassword = asksForThePassword(container.accountStore.snapshotBlocking().accounts.size)
         screenModelScope.launch {
-            when (val result = runCatching { launcher.signIn() }.getOrElse {
+            when (val result = runCatching { launcher.signIn(askPassword) }.getOrElse {
                 SignInResult.Error(it.message ?: it::class.simpleName.orEmpty())
             }) {
                 is SignInResult.Success -> {
@@ -107,6 +112,11 @@ class AuthScreenModel(private val container: AppContainer) : ScreenModel {
         }
     }
 }
+
+/** Whether a sign-in asks for the password (`prompt=login`): wherever the
+ *  phone holds an account already - add account, sign in again - never at
+ *  the first sign-in. */
+internal fun asksForThePassword(accountsOnThePhone: Int): Boolean = accountsOnThePhone > 0
 
 /** The account that leaves as [signedIn] is signed in and made the active
  *  one: the one active before, where it is another; null for none. */

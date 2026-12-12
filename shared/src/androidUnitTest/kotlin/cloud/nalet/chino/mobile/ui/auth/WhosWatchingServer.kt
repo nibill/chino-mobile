@@ -90,14 +90,7 @@ class WhosWatchingServer {
                 ServerConfig(baseUrl = web.url("/api/").toString(), issuer = web.url("/auth").toString(), clientId = "chino"),
             )
         }
-        val c = AppContainer(
-            buildConfig = AppConfig(flavor = AppConfig.Flavor.PROD, apiBaseUrl = "", oidcIssuer = "", oidcClientId = "chino", displayName = "Chino"),
-            accountStoreFactory = PlatformAccountStoreFactory(app),
-            tokenStoreFactory = PlatformTokenStoreFactory(app),
-            settingsStoreFactory = PlatformSettingsStoreFactory(app),
-            serverConfigStoreFactory = PlatformServerConfigStoreFactory(app),
-            deviceStaticContext = emptyMap(),
-        )
+        val c = again(app)
         runBlocking {
             c.accountStore.snapshotBlocking().accounts.forEach { c.accountStore.remove(it.id) }
             ids.forEachIndexed { i, id -> c.accountStore.addOrUpdate(account(id, lastUsedAt = (ids.size - i).toLong())) }
@@ -105,6 +98,17 @@ class WhosWatchingServer {
         }
         return c
     }
+
+    /** The phone as a new process finds it: its storage as it was left. */
+    fun again(app: Application): AppContainer =
+        AppContainer(
+            buildConfig = AppConfig(flavor = AppConfig.Flavor.PROD, apiBaseUrl = "", oidcIssuer = "", oidcClientId = "chino", displayName = "Chino"),
+            accountStoreFactory = PlatformAccountStoreFactory(app),
+            tokenStoreFactory = PlatformTokenStoreFactory(app),
+            settingsStoreFactory = PlatformSettingsStoreFactory(app),
+            serverConfigStoreFactory = PlatformServerConfigStoreFactory(app),
+            deviceStaticContext = emptyMap(),
+        )
 
     companion object {
         fun json(body: String, status: Int = 200): MockResponse =

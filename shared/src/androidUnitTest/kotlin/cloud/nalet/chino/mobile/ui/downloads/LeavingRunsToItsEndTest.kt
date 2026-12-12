@@ -107,17 +107,20 @@ class LeavingRunsToItsEndTest {
 
     @Test
     fun aSwitchWhoseScreenGoesMeanwhileStillSwitches() {
-        val c = container()
-        runBlocking {
-            c.accountStore.addOrUpdate(account("anna"), setActive = false)
-            c.accountStore.addOrUpdate(account("ben"), setActive = true)
+        // A pick asks the server whether the account has a code first
+        // (3.C16): Anna has none.
+        val server = cloud.nalet.chino.mobile.ui.auth.WhosWatchingServer()
+        try {
+            val c = server.phone(app, "ben", "anna", open = "ben")
+            val tv = SlowTv()
+            c.leaveCasting = tv.leave
+            startThenLeaveTheScreen(tv) { openAccount(c, "anna", OpenedBy.Pick) }
+            // The account before left the TV, and the other is signed in.
+            assertEquals(listOf("ben"), tv.left)
+            assertEquals("anna", c.accountStore.snapshotBlocking().activeAccount?.id)
+        } finally {
+            server.shutdown()
         }
-        val tv = SlowTv()
-        c.leaveCasting = tv.leave
-        startThenLeaveTheScreen(tv) { openAccount(c, "anna", OpenedBy.Pick) }
-        // The account before left the TV, and the other is signed in.
-        assertEquals(listOf("ben"), tv.left)
-        assertEquals("anna", c.accountStore.snapshotBlocking().activeAccount?.id)
     }
 
     @Test

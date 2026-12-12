@@ -63,7 +63,11 @@ class IosSignInLauncher(
     // flow completes.
     private var session: ASWebAuthenticationSession? = null
 
-    override suspend fun signIn(): SignInResult {
+    override suspend fun signIn(): SignInResult = signIn(askPassword = false)
+
+    /** [askPassword]: `prompt=login`, so the sign-in service asks for the
+     *  password though Safari's shared sign-in may still be someone else's. */
+    override suspend fun signIn(askPassword: Boolean): SignInResult {
         val base = authEndpoint()
         // ASWebAuthenticationSession hands the URL to SafariServices, which
         // throws an Objective-C exception (aborting the app, as Kotlin cannot
@@ -76,12 +80,13 @@ class IosSignInLauncher(
         val challenge = s256Challenge(verifier)
         val state = randomUrlSafe(24)
         val redirectUri = OAuthRedirect.URI
-        val authorizeUrl = buildAuthorizeUrl(
+        val authorizeUrl = authorizeUrl(
             base = base,
             clientId = clientId(),
             redirectUri = redirectUri,
             challenge = challenge,
             state = state,
+            askPassword = askPassword,
         )
 
         val callback = try {
@@ -179,26 +184,6 @@ class IosSignInLauncher(
         }
     }
 
-    private fun buildAuthorizeUrl(
-        base: String,
-        clientId: String,
-        redirectUri: String,
-        challenge: String,
-        state: String,
-    ): String {
-        val params = listOf(
-            "client_id" to clientId,
-            "response_type" to "code",
-            "redirect_uri" to redirectUri,
-            "scope" to "openid profile email offline_access",
-            "code_challenge" to challenge,
-            "code_challenge_method" to "S256",
-            "state" to state,
-        )
-        val query = params.joinToString("&") { (k, v) -> "$k=${urlEncode(v)}" }
-        val sep = if ('?' in base) '&' else '?'
-        return "$base$sep$query"
-    }
 
     private companion object {
         const val CANCELED_LOGIN_CODE = 1L
@@ -278,4 +263,29 @@ private fun base64Url(bytes: ByteArray): String {
         i += 3
     }
     return sb.toString()
+}
+
+/** The authorize URL of a sign-in: Authorization Code with PKCE, and
+ *  `prompt=login` where [askPassword]. */
+internal fun authorizeUrl(
+    base: String,
+    clientId: String,
+    redirectUri: String,
+    challenge: String,
+    state: String,
+    askPassword: Boolean,
+): String {
+    val params = listOfNotNull(
+        "client_id" to clientId,
+        "response_type" to "code",
+        "redirect_uri" to redirectUri,
+        "scope" to "openid profile email offline_access",
+        "code_challenge" to challenge,
+        "code_challenge_method" to "S256",
+        "state" to state,
+        ("prompt" to "login").takeIf { askPassword },
+    )
+    val query = params.joinToString("&") { (k, v) -> "$k=${urlEncode(v)}" }
+    val sep = if ('?' in base) '&' else '?'
+    return "$base$sep$query"
 }

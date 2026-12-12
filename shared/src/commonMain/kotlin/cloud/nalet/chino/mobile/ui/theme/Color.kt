@@ -22,6 +22,8 @@ internal val ChinoBorderControl = Color(0xFF646C7A) // nalet.border-control — 
 internal val ChinoCloudBlue = Color(0xFF58A6FF)  // nalet.accent — chevron + accent
 internal val ChinoGreen = Color(0xFF2EA043)      // signal green — watched / success
 internal val ChinoRed = Color(0xFFF85149)        // signal red — destructive / error
+internal val ChinoErrorBg = Color(0xFF25171C)     // state-error-bg — an error banner's fill
+internal val ChinoErrorBorder = Color(0xFF873F45) // state-error-border — an error banner's edge
 // The design system's warning state (--state-warning, -bg, -border): a strip's
 // glyph and left edge, its fill and its frame.
 internal val ChinoWarning = Color(0xFFF2B233)

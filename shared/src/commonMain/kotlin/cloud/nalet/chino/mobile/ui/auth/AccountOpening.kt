@@ -1,8 +1,18 @@
 package cloud.nalet.chino.mobile.ui.auth
 
 import cloud.nalet.chino.mobile.data.AppContainer
+import cloud.nalet.chino.mobile.data.api.LockAnswer
+import cloud.nalet.chino.mobile.data.auth.Account
+import cloud.nalet.chino.mobile.data.auth.LOCK_ANSWER_MS
+import cloud.nalet.chino.mobile.data.auth.Learned
+import cloud.nalet.chino.mobile.data.auth.learnLockAndCap
 import cloud.nalet.chino.mobile.ui.downloads.leaveCastingOf
 import cloud.nalet.chino.mobile.ui.downloads.toItsEnd
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** How an account comes to be opened: each way one becomes the active
  *  account on this phone. */
@@ -10,24 +20,180 @@ enum class OpenedBy {
     /** Chosen on who's watching. */
     Pick,
 
-    /** Signed in just now: the first sign-in, add account, sign in again. */
+    /** Signed in just now: the first sign-in, add account, sign in again.
+     *  Where another account was on the phone, the password was asked
+     *  ([asksForThePassword]), which stands in for the code. */
     SignIn,
+}
+
+/** What became of an account asked to open ([openAccount]). */
+sealed interface Opening {
+    /** It is the active account now. */
+    data object Opened : Opening
+
+    /** It has a code - or, while the server can't be reached, may have one -
+     *  and nothing opened: the dialog asks for it ([unlockAccount]).
+     *  [reachable] false: the server didn't answer, and who's watching dims
+     *  the account, "needs the server". */
+    data class CodeAsked(val reachable: Boolean) : Opening
+
+    /** Its sign-in is refused (chapter 17, 17.C11): it signs in again;
+     *  nothing opened. */
+    data object SignInRefused : Opening
+
+    /** It is no longer on the phone. */
+    data object NotHere : Opening
+}
+
+/** What the server answered to a code typed for an account ([unlockAccount]). */
+sealed interface Unlock {
+    /** The code was right, or the account has none: it is the active account. */
+    data object Opened : Unlock
+
+    /** Not the code; [triesLeft] before the tries stop. */
+    data class Wrong(val triesLeft: Int) : Unlock
+
+    /** No try is taken for [seconds]. */
+    data class Locked(val seconds: Int) : Unlock
+
+    /** Not 4 to 8 digits. */
+    data object CodeForm : Unlock
+
+    /** No answer, or an answer that opens nothing: the code stays in the
+     *  field for try again. */
+    data object NoAnswer : Unlock
+
+    /** The account's sign-in is refused: it signs in again. */
+    data object SignInRefused : Unlock
 }
 
 /**
  * The one place where an account becomes the active one on this phone
- * (change 3.C20 of the specification, chino, section 3.5.5): a pick on
- * who's watching and the end of a sign-in alike. Nothing else makes an
- * account the active one: when the open account goes - signed out, removed,
- * its sign-in refused - nobody is active after it, and the app opens on
- * who's watching, or on sign in where no account is left.
+ * (changes 3.C16 and 3.C20 of the specification, chino, section 3.5.5): a
+ * pick on who's watching and the end of a sign-in alike. Nothing else makes
+ * an account the active one: when the open account goes - signed out,
+ * removed, its sign-in refused - nobody is active after it, and the app
+ * opens on who's watching, or on sign in where no account is left.
  *
- * The account casting until now stops, its last position written first,
- * and a toast says so - the switch asks nothing of that. Runs to its end
- * once started.
+ * A pick, where the phone holds two accounts or more, asks the server as
+ * [target] whether it has a code: none, it opens; one, nothing opens until
+ * the server takes its code ([unlockAccount]). Without an answer the last
+ * one kept with the account decides: no code, it opens; a code, or never
+ * asked, it can't be chosen - but for the account open now where
+ * [WITHOUT_THE_SERVER_THE_OPEN_ACCOUNT_STAYS]. A phone with one account
+ * asks nothing, and neither does a sign-in, which asked for the password.
+ *
+ * The account casting until now stops as another opens, its last position
+ * written first, and a toast says so. Runs to its end once started.
  */
-suspend fun openAccount(container: AppContainer, target: String, by: OpenedBy) = toItsEnd {
-    val from = container.accountStore.snapshotBlocking().activeAccount?.id
-    accountLeavingFor(from, target)?.let { leaveCastingOf(container, it) }
-    container.accountStore.setActive(target)
+suspend fun openAccount(container: AppContainer, target: String, by: OpenedBy): Opening = toItsEnd {
+    val store = container.accountStore
+    val accounts = store.snapshotBlocking().accounts
+    when {
+        accounts.none { it.id == target } -> Opening.NotHere
+        by == OpenedBy.SignIn || accounts.size < 2 -> activate(container, target)
+        else -> when (val learned = container.learnLockAndCap(target)) {
+            is Learned.Answer -> if (learned.lockAndCap.lockSet) Opening.CodeAsked(reachable = true) else activate(container, target)
+            Learned.SignInRefused -> Opening.SignInRefused
+            Learned.NoAnswer -> {
+                val snapshot = store.snapshotBlocking()
+                val kept = snapshot.accounts.firstOrNull { it.id == target }?.lockSet
+                when {
+                    kept == false -> activate(container, target)
+                    WITHOUT_THE_SERVER_THE_OPEN_ACCOUNT_STAYS && snapshot.activeAccount?.id == target -> activate(container, target)
+                    else -> Opening.CodeAsked(reachable = false)
+                }
+            }
+        }
+    }
 }
+
+/**
+ * [code], typed for [target], checked by the server with [target]'s own
+ * token, counted as a try from this phone's installation id - and the
+ * account opened only where the server answers that it is right, or that
+ * the account has no code (people.md, Who checks). The app keeps no code:
+ * [code] is sent and forgotten. A refused token is renewed once and the
+ * code sent again; a busy server has it sent once more after a second.
+ * Runs to its end once started.
+ */
+suspend fun unlockAccount(container: AppContainer, target: String, code: String): Unlock = toItsEnd {
+    val store = container.accountStore
+    val device = store.installationId()
+    val first = tokenOf(container, target) ?: return@toItsEnd Unlock.SignInRefused
+    val bearer = first.getOrElse { return@toItsEnd Unlock.NoAnswer }
+    var answer = withinTheLimit { container.chinoApi.checkLock(bearer, code, device) }
+    if (answer == LockAnswer.SignInRefused) {
+        val renewed = try {
+            container.tokenManager.renewedAfter(target, bearer)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return@toItsEnd Unlock.NoAnswer
+        }
+        if (renewed != null && renewed != bearer) answer = withinTheLimit { container.chinoApi.checkLock(renewed, code, device) }
+    }
+    if (answer == LockAnswer.Busy) {
+        delay(BUSY_RETRY_MS)
+        answer = tokenOf(container, target)?.getOrNull()?.let { withinTheLimit { container.chinoApi.checkLock(it, code, device) } } ?: LockAnswer.NoAnswer
+    }
+    when (answer) {
+        LockAnswer.Done -> {
+            store.keepLockAndCap(target, lockSet = true, capped = capOf(store.snapshotBlocking().accounts, target))
+            if (activate(container, target) == Opening.Opened) Unlock.Opened else Unlock.NoAnswer
+        }
+        LockAnswer.NoCode -> {
+            store.keepLockAndCap(target, lockSet = false, capped = capOf(store.snapshotBlocking().accounts, target))
+            if (activate(container, target) == Opening.Opened) Unlock.Opened else Unlock.NoAnswer
+        }
+        is LockAnswer.Wrong -> Unlock.Wrong(answer.triesLeft)
+        is LockAnswer.Locked -> Unlock.Locked(answer.retryAfterSeconds)
+        LockAnswer.CodeForm -> Unlock.CodeForm
+        LockAnswer.SignInRefused -> Unlock.SignInRefused
+        // Busy twice, no answer, and anything that opens nothing.
+        else -> Unlock.NoAnswer
+    }
+}
+
+/**
+ * Whether the account lock holds on this phone now: it holds two accounts or
+ * more, and the server said of one of them that it has a code. Then the app
+ * opens on who's watching every time it starts and every time it comes back
+ * after [AWAY_MS] or more away.
+ */
+fun lockHolds(accounts: List<Account>): Boolean = accounts.size >= 2 && accounts.any { it.lockSet == true }
+
+/** [target] made the active account: the one casting until now stops, its
+ *  last position written first, and a toast says so. */
+private suspend fun activate(container: AppContainer, target: String): Opening {
+    val store = container.accountStore
+    if (store.snapshotBlocking().accounts.none { it.id == target }) return Opening.NotHere
+    val from = store.snapshotBlocking().activeAccount?.id
+    accountLeavingFor(from, target)?.let { leaveCastingOf(container, it) }
+    store.setActive(target)
+    return Opening.Opened
+}
+
+/** [target]'s own token, renewed where it must be: null where its sign-in is
+ *  refused or it has none to renew; a failure where the sign-in service
+ *  didn't answer. */
+private suspend fun tokenOf(container: AppContainer, target: String): Result<String>? = try {
+    withTimeout(LOCK_ANSWER_MS) { container.tokenManager.validAccessTokenOf(target) }?.let { Result.success(it) }
+} catch (e: TimeoutCancellationException) {
+    Result.failure(e)
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Result.failure(e)
+}
+
+/** The server's answer to [ask], or no answer where none came within
+ *  [LOCK_ANSWER_MS]. */
+private suspend fun withinTheLimit(ask: suspend () -> LockAnswer): LockAnswer =
+    withTimeoutOrNull(LOCK_ANSWER_MS) { ask() } ?: LockAnswer.NoAnswer
+
+private fun capOf(accounts: List<Account>, id: String): Boolean? = accounts.firstOrNull { it.id == id }?.capped
+
+/** How long the app waits before it sends a code again that found the
+ *  server's checks busy: chino-api's `Retry-After: 1`. */
+private const val BUSY_RETRY_MS = 1_000L

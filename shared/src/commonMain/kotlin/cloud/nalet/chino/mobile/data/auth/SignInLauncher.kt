@@ -14,6 +14,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
  */
 interface SignInLauncher {
     suspend fun signIn(): SignInResult
+
+    /** The sign-in, where [askPassword] with `prompt=login`: the sign-in
+     *  service asks for the password even where the browser is still signed
+     *  in, perhaps as another person, so that no account opens around its
+     *  code (the specification, chino, section 3.5.5). A launcher that has
+     *  no such sign-in signs in as [signIn]. */
+    suspend fun signIn(askPassword: Boolean): SignInResult = signIn()
 }
 
 sealed interface SignInResult {

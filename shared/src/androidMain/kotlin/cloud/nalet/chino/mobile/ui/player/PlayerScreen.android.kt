@@ -1739,6 +1739,14 @@ private fun PlaybackSurface(
             if (player.isPlaying) saveProgress(player)
         }
     }
+    // While a title plays - in picture in picture too - the app is not away
+    // (the account lock's 15 minutes, AwayClock).
+    LaunchedEffect(player) {
+        while (true) {
+            if (player.isPlaying) container.awayClock.playing()
+            delay(1_000)
+        }
+    }
 
     // Casting starts while this player plays (the Cast button in its top
     // bar): the TV continues where it is - playing or paused as it is, with

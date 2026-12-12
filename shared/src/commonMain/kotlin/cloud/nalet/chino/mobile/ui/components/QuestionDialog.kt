@@ -102,6 +102,10 @@ fun QuestionDialog(
     busy: Boolean = false,
     dismissLabel: String = "cancel",
     danger: Boolean = true,
+    /** Whether [action] can be pressed now: dimmed where not. */
+    actionEnabled: Boolean = true,
+    /** The dialog for a screen reader, where it is more than its [title]. */
+    paneName: String = title,
     body: @Composable ColumnScope.() -> Unit,
 ) {
     Dialog(
@@ -115,7 +119,7 @@ fun QuestionDialog(
                 .fillMaxWidth()
                 .background(ChinoSurface)
                 .border(1.dp, ChinoBorder2, RectangleShape)
-                .semantics { paneTitle = title },
+                .semantics { paneTitle = paneName },
         ) {
             Text(
                 text = title,
@@ -142,7 +146,11 @@ fun QuestionDialog(
             ) {
                 QuietButton(label = dismissLabel, onClick = onDismiss, enabled = !busy)
                 if (action != null) {
-                    if (danger) DangerButton(label = action, onClick = onAction, busy = busy) else PrimaryButton(label = action, onClick = onAction, busy = busy)
+                    if (danger) {
+                        DangerButton(label = action, onClick = onAction, busy = busy, enabled = actionEnabled)
+                    } else {
+                        PrimaryButton(label = action, onClick = onAction, busy = busy, enabled = actionEnabled)
+                    }
                 }
             }
         }

@@ -387,6 +387,14 @@ private fun IosPlaybackSurface(
             if (c.snapshot.playing) c.saveProgress()
         }
     }
+    // While a title plays - in the background and in picture in picture
+    // too - the app is not away (the account lock's 15 minutes, AwayClock).
+    LaunchedEffect(c) {
+        while (isActive) {
+            if (c.snapshot.playing) container.awayClock.playing()
+            delay(1_000)
+        }
+    }
     // No frame within 20 s of an attempt: say so.
     LaunchedEffect(c.attempt) {
         while (isActive && !c.started && c.failure == null) {

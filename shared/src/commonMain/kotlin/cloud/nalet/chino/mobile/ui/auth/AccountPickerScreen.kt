@@ -40,12 +40,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -65,6 +68,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import cloud.nalet.chino.mobile.LocalAppContainer
 import cloud.nalet.chino.mobile.data.auth.Account
 import cloud.nalet.chino.mobile.data.auth.LocalSignInLauncher
+import cloud.nalet.chino.mobile.data.auth.learnLockAndCap
 import cloud.nalet.chino.mobile.ui.components.Avatar
 import cloud.nalet.chino.mobile.ui.shell.MainShellScreen
 import cloud.nalet.chino.mobile.ui.shell.Section
@@ -136,6 +140,28 @@ class AccountPickerScreen(
         // busy, no tile takes a tap, and Back waits for it.
         var leaving by remember { mutableStateOf<String?>(null) }
         SystemBackHandler(enabled = leaving != null) { }
+        // The account whose code is asked (3.C16): kept while the screen is,
+        // never saved with it - a screen brought back after the app was
+        // ended asks nothing until an account is chosen again.
+        var asking by remember { mutableStateOf<String?>(null) }
+        // The accounts with a code, or that may have one, the server didn't
+        // answer for: dimmed, "needs the server".
+        // One entry for each account, each written only by its own answer:
+        // the answers come in any order, and none may undo another's.
+        val needsServer = remember { mutableStateMapOf<String, Boolean>() }
+        // Whether each account has a code, asked as it as the screen opens
+        // and kept with it for when the server can't be reached. The account
+        // open now, where it may stay without the server, isn't dimmed.
+        LaunchedEffect(Unit) {
+            val here = store.snapshotBlocking().accounts
+            if (here.size < 2) return@LaunchedEffect
+            here.map { acct ->
+                launch {
+                    val learned = container.learnLockAndCap(acct.id)
+                    needsServer[acct.id] = needsTheServer(acct.id, learned, store.snapshotBlocking())
+                }
+            }
+        }
 
         // When the Add-account sign-in completes, the new account is already
         // persisted + set active by AuthScreenModel; jump to the shell.
@@ -146,7 +172,16 @@ class AccountPickerScreen(
         }
 
         val signing = authState is AuthUiState.Signing
-        val busy = signing || leaving != null
+        val busy = signing || leaving != null || asking != null
+        // Into the shell on the composition's next frame, so on its thread,
+        // whichever thread the server's answer came back on: the navigator
+        // is the composition's.
+        val shell: () -> Unit = {
+            scope.launch {
+                withFrameNanos { }
+                nav.replaceAll(MainShellScreen(startSection = startSection))
+            }
+        }
 
         BoxWithConstraints(
             modifier = Modifier
@@ -195,16 +230,26 @@ class AccountPickerScreen(
                         isActive = account.id == framed,
                         enabled = !busy,
                         switching = leaving == account.id && pendingRemoval == null,
+                        needsServer = needsServer[account.id] == true,
                         onSelect = {
-                            if (leaving == null) {
+                            if (leaving == null && asking == null) {
                                 leaving = account.id
                                 scope.launch {
                                     // Opened where every account opens
-                                    // (3.C20): the one casting stops, its
-                                    // last position written first, and a
-                                    // toast says so.
-                                    openAccount(container, account.id, OpenedBy.Pick)
-                                    nav.replaceAll(MainShellScreen(startSection = startSection))
+                                    // (3.C16, 3.C20): with a code, nothing
+                                    // opens until the server takes it.
+                                    when (val opening = openAccount(container, account.id, OpenedBy.Pick)) {
+                                        Opening.Opened -> shell()
+                                        is Opening.CodeAsked -> {
+                                            needsServer[account.id] = !opening.reachable
+                                            asking = account.id
+                                        }
+                                        // It signs in again, asked for its
+                                        // password; nothing opens meanwhile.
+                                        Opening.SignInRefused -> authModel.signIn(launcher)
+                                        Opening.NotHere -> Unit
+                                    }
+                                    leaving = null
                                 }
                             }
                         },
@@ -219,6 +264,26 @@ class AccountPickerScreen(
                         onClick = { if (!busy) scope.launch { authModel.signIn(launcher) } },
                     )
                 }
+            }
+        }
+
+        asking?.let { id ->
+            val acct = accounts.firstOrNull { it.id == id }
+            if (acct == null) {
+                asking = null
+            } else {
+                EnterCodeDialog(
+                    account = acct,
+                    onOpened = {
+                        asking = null
+                        shell()
+                    },
+                    onSignInRefused = {
+                        asking = null
+                        authModel.signIn(launcher)
+                    },
+                    onDismiss = { asking = null },
+                )
             }
         }
 
@@ -267,6 +332,9 @@ private fun AccountTile(
     enabled: Boolean,
     /** The switch to it is on its way: a spinner over its avatar. */
     switching: Boolean,
+    /** It has a code, or may have one, and the server can't be reached:
+     *  dimmed, "needs the server" under its name. */
+    needsServer: Boolean,
     onSelect: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -280,7 +348,7 @@ private fun AccountTile(
             .semantics { if (switching) stateDescription = "busy" }
             .padding(8.dp),
     ) {
-        Box(contentAlignment = Alignment.TopEnd) {
+        Box(contentAlignment = Alignment.TopEnd, modifier = Modifier.alpha(if (needsServer) NEEDS_SERVER_ALPHA else 1f)) {
             Box(
                 modifier = Modifier
                     .size(96.dp)
@@ -329,8 +397,37 @@ private fun AccountTile(
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.alpha(if (needsServer) NEEDS_SERVER_ALPHA else 1f),
         )
+        if (needsServer) {
+            Text(
+                text = NEEDS_THE_SERVER,
+                color = ChinoDim,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 0.dp),
+            )
+        }
     }
+}
+
+/** An account that can't be chosen without the server: dimmed as the
+ *  design system dims what can't be used now. */
+private const val NEEDS_SERVER_ALPHA = 0.45f
+
+/** Whether [id] is dimmed after what the server [learned] of it: where no
+ *  answer came and the account has a code, or was never asked - but for the
+ *  account open now, where it may stay without the server
+ *  ([WITHOUT_THE_SERVER_THE_OPEN_ACCOUNT_STAYS]). */
+internal fun needsTheServer(
+    id: String,
+    learned: cloud.nalet.chino.mobile.data.auth.Learned,
+    now: cloud.nalet.chino.mobile.data.auth.AccountStore.Snapshot,
+): Boolean {
+    if (learned != cloud.nalet.chino.mobile.data.auth.Learned.NoAnswer) return false
+    val kept = now.accounts.firstOrNull { it.id == id }?.lockSet
+    val stays = WITHOUT_THE_SERVER_THE_OPEN_ACCOUNT_STAYS && now.activeAccount?.id == id
+    return kept != false && !stays
 }
 
 @Composable

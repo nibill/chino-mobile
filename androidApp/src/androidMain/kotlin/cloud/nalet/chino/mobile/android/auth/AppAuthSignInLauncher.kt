@@ -114,7 +114,11 @@ class AppAuthSignInLauncher private constructor(
         service.dispose()
     }
 
-    override suspend fun signIn(): SignInResult {
+    override suspend fun signIn(): SignInResult = signIn(askPassword = false)
+
+    /** [askPassword]: `prompt=login`, so the sign-in service asks for the
+     *  password though the browser may still be signed in as someone else. */
+    override suspend fun signIn(askPassword: Boolean): SignInResult {
         val currentLauncher = launcher
             ?: return SignInResult.Error("SignInLauncher not registered with an Activity")
         val deferred = CompletableDeferred<SignInResult>()
@@ -126,6 +130,7 @@ class AppAuthSignInLauncher private constructor(
             android.net.Uri.parse(redirectUri),
         )
             .setScope("openid profile email offline_access")
+            .apply { if (askPassword) setPrompt(AuthorizationRequest.Prompt.LOGIN) }
             .build()
         currentLauncher.launch(service.getAuthorizationRequestIntent(request))
         return deferred.await()

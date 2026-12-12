@@ -286,6 +286,15 @@ class AppContainer(
 
     val settings: SettingsStore by lazy { settingsStoreFactory.create() }
 
+    /** The clock the account lock's 15 minutes away are measured on: one
+     *  that goes on while the phone sleeps and that no change of the phone's
+     *  clock moves. A test sets its own. */
+    internal var lockClock: () -> Long = { cloud.nalet.chino.mobile.sinceBootMillis() }
+
+    /** How long the app was away from the front (the account lock, chino
+     *  section 3.5.5); the players tell it while a title plays. */
+    val awayClock: cloud.nalet.chino.mobile.ui.auth.AwayClock by lazy { cloud.nalet.chino.mobile.ui.auth.AwayClock { lockClock() } }
+
     /** The account signed in now: the one a press made now is for. */
     internal fun accountNow(): String? = accountStore.snapshotBlocking().activeAccount?.id
 
