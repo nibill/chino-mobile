@@ -246,6 +246,33 @@ fun PrimaryButton(
     }
 }
 
+/** The design system's default button, for an action beside others of its
+ *  weight: the surface's fill, a thin border, its label in monospace,
+ *  lowercase; a darker fill while pressed. */
+@Composable
+fun DefaultButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    height: Dp = BUTTON_HEIGHT,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Box(
+        modifier = modifier
+            .heightIn(min = height)
+            .alpha(if (enabled) 1f else DISABLED_ALPHA)
+            .background(if (pressed && enabled) ChinoBg2 else ChinoSurface)
+            .border(1.dp, ChinoBorder2, RectangleShape)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = label, color = ChinoFg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, style = ChinoMono)
+    }
+}
+
 /** The design system's quiet button, the way out beside an action: no fill
  *  and no border, a darker fill while pressed; its label in monospace,
  *  lowercase. */

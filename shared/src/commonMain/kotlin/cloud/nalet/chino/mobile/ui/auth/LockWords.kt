@@ -56,3 +56,63 @@ fun lockedSentence(secondsLeft: Int): String = "Too many wrong codes. Try again 
         if (minutes == 1) "1 minute." else "$minutes minutes."
     }
 }
+
+// Chapter 16, section 16.5.7 and 16.9: the account page's group.
+
+/** The group's title. */
+const val ACCOUNT_LOCK_TITLE = "account lock"
+
+/** The group without a code. */
+const val NO_CODE_SENTENCE = "No code. On a device with several accounts, anyone can switch to this account."
+
+/** The group with a code. */
+const val A_CODE_SENTENCE = "A code is asked before this account opens on a device with several accounts."
+
+const val SET_A_CODE = "set a code"
+const val CHANGE_CODE = "change code"
+const val REMOVE_CODE = "remove code"
+
+/** set a code's confirming button. */
+const val SET_CODE = "set code"
+
+const val NEW_CODE = "New code"
+const val NEW_CODE_AGAIN = "New code again"
+const val CURRENT_CODE = "Current code"
+
+/** Two new codes that differ, the second field's error. */
+const val CODES_DIFFER = "The two codes differ."
+
+/** The quiet button in change code and remove code. */
+const val FORGOT_CODE = "forgot code?"
+
+/** What forgot code? says, and what a new code sent too late says. */
+const val SIGN_IN_AGAIN_TO_SET = "Sign in again to set a new code."
+
+const val SIGN_IN = "sign in"
+
+const val CODE_SET_TOAST = "Code set"
+const val CODE_CHANGED_TOAST = "Code changed"
+const val CODE_REMOVED_TOAST = "Code removed"
+
+const val COULDNT_SET = "Couldn't set the code."
+const val COULDNT_CHANGE = "Couldn't change the code."
+const val COULDNT_REMOVE = "Couldn't remove the code."
+
+/** The sign-in that failed, as chapter 3's banner says it. */
+const val COULDNT_SIGN_YOU_IN = "Couldn't sign you in."
+
+/**
+ * A forgot code? sign-in that came back as another account (owner's
+ * question 2, [FORGOTTEN_CODE_NEEDS_THE_SAME_ACCOUNT]): whose sign-in is
+ * needed. Not yet in the specification's words.
+ */
+fun anotherAccountsSignIn(name: String): String = "$ANOTHER_ACCOUNTS_SIGN_IN Sign in as $name to set a new code."
+
+/** A forgot code? sign-in that came back as another account, where it is
+ *  dropped and nothing more is offered ([FORGOTTEN_CODE_NEEDS_THE_SAME_ACCOUNT]
+ *  off). Not yet in the specification's words. */
+const val ANOTHER_ACCOUNTS_SIGN_IN = "That was another account's sign-in, so nothing changed."
+
+/** The group's state while its answer is asked (owner's question 3). Not
+ *  yet in the specification's words. */
+const val COULDNT_LOAD_LOCK = "couldn't load the account lock"

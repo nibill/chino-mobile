@@ -13,6 +13,9 @@ data class LockAndCap(
     /** The account has a rating cap; null where the server says nothing of
      *  rights (one older than them). */
     val capped: Boolean?,
+    /** The server keeps codes: false for a chino-api older than the lock,
+     *  whose answer says nothing of one. */
+    val keepsCodes: Boolean = true,
 )
 
 /** What [learnLockAndCap] learned: the answer, or why there is none. */
@@ -41,7 +44,7 @@ suspend fun AppContainer.learnLockAndCap(accountId: String): Learned {
     }
     // An answer for another account than asked is no answer for this one.
     if (me.sub != accountId) return Learned.NoAnswer
-    val learned = LockAndCap(lockSet = me.lock?.set == true, capped = me.rights?.let { it.maxRating != null })
+    val learned = LockAndCap(lockSet = me.lock?.set == true, capped = me.rights?.let { it.maxRating != null }, keepsCodes = me.lock != null)
     accountStore.keepLockAndCap(accountId, learned.lockSet, learned.capped)
     return Learned.Answer(learned)
 }

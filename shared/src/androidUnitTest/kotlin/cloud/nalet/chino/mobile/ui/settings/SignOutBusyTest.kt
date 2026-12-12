@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.Navigator
 import cloud.nalet.chino.mobile.AppConfig
@@ -88,7 +89,7 @@ class SignOutBusyTest {
 
     /** Anna signs out from [screen] while she casts, the TV slow to take
      *  her last position: busy until it is done, then she is gone. */
-    private fun signsOutOnceAndShowsItBusy(screen: Screen, signOutRow: String) {
+    private fun signsOutOnceAndShowsItBusy(screen: Screen, signOutRow: String, scrolls: Boolean = false) {
         val c = container()
         runBlocking {
             c.accountStore.addOrUpdate(account("ben"), setActive = false)
@@ -104,7 +105,15 @@ class SignOutBusyTest {
         }
         // The account is on the screen before Sign out means it.
         compose.waitUntil(10_000) { compose.onAllNodesWithText("anna").fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodesWithText(signOutRow).onFirst().performClick()
+        // On the account page it is under the group account lock (16.C21),
+        // scrolled to as a person does once the group has its answer - this
+        // phone has no server, so it couldn't load - and stays where it is.
+        if (scrolls) {
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText(cloud.nalet.chino.mobile.ui.auth.COULDNT_LOAD_LOCK).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+        compose.onAllNodesWithText(signOutRow).onFirst().apply { if (scrolls) performScrollTo() }.performClick()
 
         // The question: casting stops. Its danger button signs out.
         val dangerButton = hasText(SIGN_OUT_TITLE) and hasClickAction()
@@ -135,7 +144,7 @@ class SignOutBusyTest {
 
     @Test
     fun aSignOutFromTheAccountsPageWhileItCastsIsBusyUntilDoneAndRunsOnce() =
-        signsOutOnceAndShowsItBusy(ProfileScreen(), signOutRow = "Sign out")
+        signsOutOnceAndShowsItBusy(ProfileScreen(), signOutRow = "Sign out", scrolls = true)
 
     @Test
     fun change2_C1_oneSignOutAtATimeForAnAccountWhereverItIsPressed() {

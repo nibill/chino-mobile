@@ -188,6 +188,8 @@ class ProfileScreen : Screen {
                             displayName = activeAccount?.displayName ?: "Account",
                             email = activeAccount?.email.orEmpty(),
                         )
+                        // Under who is signed in (16.C21).
+                        activeAccount?.let { AccountLockGroup(it, Modifier.padding(top = 16.dp)) }
                         SignOutItem(enabled = !signOut.running, onClick = signOut::press, modifier = Modifier.padding(top = 16.dp))
                         SignOutQuestion(signOut)
                         // The web's h2, in the heading face.

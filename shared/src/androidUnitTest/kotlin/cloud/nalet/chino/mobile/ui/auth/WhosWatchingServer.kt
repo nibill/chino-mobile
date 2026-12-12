@@ -76,6 +76,10 @@ class WhosWatchingServer {
             private fun answer(path: String, id: String?, request: RecordedRequest): MockResponse {
                 return when {
                     path == "/api/config" -> json("""{"product":"chino","features":{}}""")
+                    // The sign-in service's userinfo, by the bearer: who a
+                    // sign-in came back as.
+                    path == "/auth/protocol/openid-connect/userinfo" ->
+                        if (id == null) MockResponse().setResponseCode(401) else json("""{"sub":"$id","name":"$id"}""")
                     path == "/api/v1/me" -> {
                         meAsked += id
                         if (id == null) return MockResponse().setResponseCode(401)

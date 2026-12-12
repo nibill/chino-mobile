@@ -137,7 +137,8 @@ class LockAndCapLearnedTest {
     fun change3_C20_aServerOlderThanTheLockHasNoCodesAndSaysNothingOfCaps() {
         val c = phone()
         me = { json("""{"sub":"alex"}""") }
-        assertEquals(Learned.Answer(LockAndCap(lockSet = false, capped = null)), runBlocking { c.learnLockAndCap("alex") })
+        // It keeps no codes at all (16.C21: the account page shows no group).
+        assertEquals(Learned.Answer(LockAndCap(lockSet = false, capped = null, keepsCodes = false)), runBlocking { c.learnLockAndCap("alex") })
         assertEquals(false, c.kept("alex").lockSet)
         assertNull(c.kept("alex").capped)
     }
