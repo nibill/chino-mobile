@@ -46,7 +46,8 @@ no device and no server: chino-api's answers come from a Ktor `MockEngine`
 Android-only tests run under Robolectric, which downloads its Android runtime
 on the first run.
 
-The workflow's `ios-build` job runs on a macOS runner with Xcode, the
+The workflow's `ios-build` job, for each pull request and each push to main,
+runs on a macOS runner with Xcode, the
 simulator's runtime and device, and XcodeGen named by version: it runs the
 shared tests and `shared/src/iosTest` in a simulator it creates, then builds
 `iosApp` for the simulator, unsigned. On a Mac:

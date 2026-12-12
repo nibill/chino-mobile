@@ -97,8 +97,18 @@ jobs:
   # iosApp for the simulator. No signing, no certificate, no secret. Xcode,
   # the simulator's runtime and device, and XcodeGen are named by version, so
   # a new runner image doesn't change them; the job fails if one is gone.
+  #
+  # A macOS runner's time is dear: the job runs for a pull request and for a
+  # push to main only - not for the push of a branch, whose pull request runs
+  # it already - and a newer push to the same pull request or branch cancels
+  # the run it replaces.
   ios-build:
+    if: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: macos-15
+    timeout-minutes: 45
+    concurrency:
+      group: ios-build-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     env:
       XCODE_VERSION: "16.4"
       SIMULATOR_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-18-5
