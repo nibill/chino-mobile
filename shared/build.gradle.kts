@@ -152,6 +152,15 @@ kotlin {
     }
 }
 
+// The simulator the iOS tests run on: `-PiosSimulatorDevice=<name or UDID>`
+// (the workflow passes the UDID of one it creates for the run). Without it the
+// Kotlin plugin's default device is used.
+providers.gradleProperty("iosSimulatorDevice").orNull?.let { simulator ->
+    tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
+        device.set(simulator)
+    }
+}
+
 android {
     namespace = "cloud.nalet.chino.mobile.shared"
     compileSdk = 36

@@ -44,10 +44,22 @@ runs `shared/src/commonTest` and `shared/src/androidUnitTest` on the JVM, with
 no device and no server: chino-api's answers come from a Ktor `MockEngine`
 (`FakeServer`), the download tests stand up an OkHttp `MockWebServer`, and most
 Android-only tests run under Robolectric, which downloads its Android runtime
-on the first run. Two suites run only by hand:
+on the first run.
+
+The workflow's `ios-build` job runs on a macOS runner with Xcode, the
+simulator's runtime and device, and XcodeGen named by version: it runs the
+shared tests and `shared/src/iosTest` in a simulator it creates, then builds
+`iosApp` for the simulator, unsigned. On a Mac:
 
 ```sh
-./gradlew :shared:iosSimulatorArm64Test          # macOS: the shared tests and shared/src/iosTest on a simulator
+./gradlew :shared:iosSimulatorArm64Test -PiosSimulatorDevice=<name or UDID>   # without the property, the Kotlin plugin's default device
+cd iosApp && xcodegen && xcodebuild build -project iosApp.xcodeproj -target iosApp \
+  -configuration Debug -sdk iphonesimulator ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+```
+
+One suite runs only by hand:
+
+```sh
 ./gradlew :androidApp:connectedDebugAndroidTest   # a device or an emulator attached: androidApp/src/androidInstrumentedTest
 ```
 
@@ -77,8 +89,8 @@ against; `FakeServer` serves the tests only.
 
 ## What the tests leave unchecked
 
-- iOS, in the workflow: `shared/src/iosMain`, `shared/src/iosTest` and the
-  Swift host in `iosApp/` are neither built nor run there.
+- The iOS app is built, not run: no test drives `iosApp/`'s Swift host or
+  the shared UI on a simulator, and the device build (signed) is by hand.
 - The instrumented tests: not in the workflow, and `MainShellInstrumentedTest`
   expects a device that is signed in already.
 - The sign-in: `AppAuthSignInLauncher` and `IosSignInLauncher` against a real
