@@ -9,6 +9,14 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
@@ -32,6 +40,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
@@ -45,6 +55,7 @@ import cloud.nalet.chino.mobile.data.AppContainer
 import cloud.nalet.chino.mobile.data.PlatformServerConfigStoreFactory
 import cloud.nalet.chino.mobile.data.PlatformSettingsStoreFactory
 import cloud.nalet.chino.mobile.data.ServerConfig
+import cloud.nalet.chino.mobile.data.addons.KEPT
 import cloud.nalet.chino.mobile.data.addons.LIST
 import cloud.nalet.chino.mobile.data.addons.LIST_NONE
 import cloud.nalet.chino.mobile.data.auth.Account
@@ -101,12 +112,20 @@ class AvatarMenuDrawnTest {
 
     @Volatile private var list = LIST
 
+    /** The list answered 503, as a busy server. */
+    @Volatile private var listFails = false
+
     private val web = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
-                "/api/config" -> json("""{"product":"chino","features":{"extensions":true}}""")
-                "/api/portal/contributions/chino?schema=1" -> json(list)
-                else -> MockResponse().setResponseCode(404)
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return when {
+                    path == "/api/config" -> json("""{"product":"chino","features":{"extensions":true}}""")
+                    path == "/api/portal/contributions/chino?schema=1" -> if (listFails) MockResponse().setResponseCode(503) else json(list)
+                    // The page the menu opens: answered, so it stays.
+                    path.startsWith("/api/portal/contributions/chino/sample/kept") -> json(KEPT)
+                    else -> MockResponse().setResponseCode(404)
+                }
             }
         }
         start()
@@ -125,13 +144,18 @@ class AvatarMenuDrawnTest {
 
     private lateinit var nav: Navigator
 
+    /** The room the shell has, where a test turns the phone; the window's
+     *  where null. */
+    private var room by mutableStateOf<DpSize?>(null)
+
     private fun account(name: String, email: String) = Account(
         id = name, displayName = name, email = email, accessToken = "access", refreshToken = null,
         expiresAtEpochMillis = Long.MAX_VALUE, lastUsedAt = 0,
     )
 
-    /** The shell with [accounts] on the phone, the first signed in. */
-    private fun shell(vararg accounts: Account = arrayOf(account("Alex Urban", "alex.urban@example.com"))): AppContainer {
+    /** The shell with [accounts] on the phone, the first signed in; the list
+     *  of what the addons add read first where [read]. */
+    private fun shell(vararg accounts: Account = arrayOf(account("Alex Urban", "alex.urban@example.com")), read: Boolean = true): AppContainer {
         runBlocking {
             PlatformServerConfigStoreFactory(app).create().save(
                 ServerConfig(baseUrl = web.url("/api/").toString(), issuer = web.url("/auth").toString(), clientId = "chino"),
@@ -149,7 +173,7 @@ class AvatarMenuDrawnTest {
             c.accountStore.snapshotBlocking().accounts.forEach { c.accountStore.remove(it.id) }
             accounts.reversed().forEach { c.accountStore.addOrUpdate(it, setActive = true) }
             c.contributions.accountChanged()
-            c.contributions.read()
+            if (read) c.contributions.read()
         }
         compose.setContent {
             CompositionLocalProvider(
@@ -158,12 +182,14 @@ class AvatarMenuDrawnTest {
                 LocalShellTabs provides remember { ShellTabs() },
             ) {
                 ChinoTheme {
+                  Box(Modifier.then(room?.let { Modifier.requiredSize(it) } ?: Modifier)) {
                     val input = LocalInputModeManager.current
                     LaunchedEffect(keyboard) { if (keyboard) input.requestInputMode(InputMode.Keyboard) }
                     Navigator(MainShellScreen()) {
                         nav = it
                         CurrentScreen()
                     }
+                  }
                 }
             }
         }
@@ -184,6 +210,15 @@ class AvatarMenuDrawnTest {
     }
 
     private fun isOpen() = compose.onAllNodes(isPopup()).fetchSemanticsNodes().isNotEmpty()
+
+    /** Presses the menu's item [word] as a screen reader would: by its
+     *  action, not at a place, so a menu still taking its place on a busy
+     *  machine is pressed all the same. */
+    private fun press(word: String) {
+        compose.waitUntil(5_000) { compose.onAllNodes(inMenu and hasClickAction() and (hasText(word) or hasContentDescription(word))).fetchSemanticsNodes().isNotEmpty() }
+        item(word).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+    }
 
     /** The menu's items, top to bottom, as a screen reader names them. */
     private fun items(): List<String> = compose.onAllNodes(inMenu and hasClickAction()).fetchSemanticsNodes()
@@ -226,7 +261,7 @@ class AvatarMenuDrawnTest {
     fun change2_C1_accountOpensTheAccountPageAndSettingsTheSettings() {
         shell()
         open()
-        item("account").performClick()
+        press("account")
         compose.waitForIdle()
         assertIs<ProfileScreen>(nav.lastItem)
         compose.onAllNodes(isPopup()).assertCountEquals(0)
@@ -238,7 +273,7 @@ class AvatarMenuDrawnTest {
         compose.waitForIdle()
         assertTrue(!isOpen(), "back from the account page the menu is closed")
         open()
-        item("settings").performClick()
+        press("settings")
         compose.waitForIdle()
         assertEquals(1, nav.size)
         assertTrue(!isOpen())
@@ -249,27 +284,30 @@ class AvatarMenuDrawnTest {
     fun change2_C1_anAddonsPageOpensOverTheShell() {
         shell()
         open()
-        item("kept · Sample addon").performClick()
+        press("kept · Sample addon")
         compose.waitForIdle()
         assertIs<AddonPageScreen>(nav.lastItem)
         assertEquals(2, nav.size)
-        compose.onNode(hasContentDescription("Sample addon · kept") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading), useUnmergedTree = true).assertExists()
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasContentDescription("Sample addon · kept") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading), useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test
     fun change2_C1_signOutGoesToWhosWatchingWhereAnotherAccountIsLeft() {
         val c = shell(account("Alex Urban", "alex.urban@example.com"), account("Anna", "anna@example.com"))
         open()
-        item("sign out").performClick()
+        press("sign out")
         compose.waitUntil(10_000) { nav.lastItem is AccountPickerScreen }
-        assertEquals(listOf("Anna"), c.accountStore.snapshotBlocking().accounts.map { it.displayName })
+        compose.waitUntil(10_000) { runCatching { c.accountStore.snapshotBlocking().accounts.map { it.displayName } == listOf("Anna") }.getOrDefault(false) }
     }
 
     @Test
     fun change2_C1_signOutOfTheOnlyAccountGoesToSignIn() {
         val c = shell()
         open()
-        item("sign out").performClick()
+        press("sign out")
         compose.waitUntil(10_000) { nav.lastItem is AuthScreen }
         assertTrue(c.accountStore.snapshotBlocking().accounts.isEmpty())
     }
@@ -282,7 +320,7 @@ class AvatarMenuDrawnTest {
         c.leaveCasting = { _, _ -> left++; "Living Room TV" }
 
         open()
-        item("sign out").performClick()
+        press("sign out")
         compose.waitForIdle()
         // The menu is gone, the question stands, and nobody is signed out.
         compose.onAllNodes(isPopup()).assertCountEquals(0)
@@ -294,7 +332,7 @@ class AvatarMenuDrawnTest {
         assertEquals("Alex Urban", c.accountStore.snapshotBlocking().activeAccount?.displayName)
 
         open()
-        item("sign out").performClick()
+        press("sign out")
         compose.onNode(hasText("sign out") and hasClickAction()).performClick()
         compose.waitUntil(10_000) { nav.lastItem is AccountPickerScreen }
         assertEquals(1, left)
@@ -362,6 +400,65 @@ class AvatarMenuDrawnTest {
     }
 
     @Test
+    fun change2_C1_theAddonsPagesThatArriveWhileItIsOpenJoinIt() {
+        val c = shell(read = false)
+        open()
+        assertEquals(listOf("account", "settings", "sign out"), items())
+        runBlocking { c.contributions.read() }
+        compose.waitUntil(10_000) { items().size == 5 }
+        assertEquals(listOf("account", "settings", "discover · Sample addon", "kept · Sample addon", "sign out"), items())
+    }
+
+    @Test
+    fun change2_C1_aListThatFailsLeavesTheMenuItsOwnItems() {
+        listFails = true
+        val c = shell(read = false)
+        runBlocking { runCatching { c.contributions.read() } }
+        open()
+        assertEquals(listOf("account", "settings", "sign out"), items())
+        // Nothing else stands in it: no word of the failure.
+        compose.onAllNodes(inMenu and hasText("couldn't", substring = true)).assertCountEquals(0)
+    }
+
+    @Test
+    fun change2_C1_aPageSwitchedOffWhileItIsOpenLeavesIt() {
+        val c = shell()
+        open()
+        assertEquals(listOf("account", "settings", "discover · Sample addon", "kept · Sample addon", "sign out"), items())
+        list = LIST.replace(Regex(",\\s*\\{[^}]*\"key\": \"kept\"[^}]*\\}"), "")
+        assertTrue("\"kept\"" !in list)
+        runBlocking { c.contributions.read() }
+        compose.waitUntil(10_000) { items().size == 4 }
+        assertEquals(listOf("account", "settings", "discover · Sample addon", "sign out"), items())
+        assertTrue(isOpen(), "it stays open")
+    }
+
+    @Test
+    @Config(qualifiers = "w780dp-h780dp-xhdpi")
+    fun change2_C1_turnedSidewaysItStaysOpen() {
+        // The phone upright: the tabs at the foot.
+        room = DpSize(360.dp, 780.dp)
+        shell()
+        open()
+        val foot = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasContentDescription(Section.Home.label)).fetchSemanticsNode().boundsInRoot
+        assertTrue(foot.top > 600 * 2, "the tabs at the foot, $foot")
+        // Turned: the app keeps its activity through a turn (it takes the
+        // turn itself), and the frame gets the room of a phone on its side,
+        // and the rail.
+        room = DpSize(780.dp, 360.dp)
+        compose.waitForIdle()
+        val tab = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).fetchSemanticsNodes().first().boundsInRoot
+        assertTrue(tab.left < 80 * 2 && tab.top > 0, "the rail at the left, $tab")
+        assertTrue(isOpen(), "the menu stays open as the phone turns")
+        // In reading order: sideways the menu scrolls, and what is out of
+        // view has no place on the screen to sort by.
+        val said = compose.onAllNodes(inMenu and hasClickAction()).fetchSemanticsNodes().map { n ->
+            (n.config.getOrNull(SemanticsProperties.ContentDescription) ?: n.config[SemanticsProperties.Text].map { it.text }).joinToString()
+        }
+        assertEquals(listOf("account", "settings", "discover · Sample addon", "kept · Sample addon", "sign out"), said)
+    }
+
+    @Test
     fun change2_C9_aScreenReaderHearsWhoseMenuItIsAndWhetherItIsOpen() {
         screenReaderOn(compose.activity)
         shell()
@@ -370,18 +467,23 @@ class AvatarMenuDrawnTest {
         assertEquals("android.widget.Button", closed.className)
         assertEquals(0, closed.childCount, "nothing of its own under it")
         assertTrue(closed.offers(AccessibilityNodeInfo.ACTION_EXPAND) && !closed.offers(AccessibilityNodeInfo.ACTION_COLLAPSE))
+        // Its state, said: not only the action it offers.
+        assertEquals("collapsed", closed.stateDescription?.toString())
 
         compose.onNode(avatar).performSemantics(SemanticsActions.Expand)
         compose.waitForIdle()
         assertTrue(isOpen(), "a screen reader opens it")
         val opened = checkNotNull(AccessibilityNodes(compose.activity).of(compose.onNode(avatar).fetchSemanticsNode()))
         assertTrue(opened.offers(AccessibilityNodeInfo.ACTION_COLLAPSE) && !opened.offers(AccessibilityNodeInfo.ACTION_EXPAND))
+        assertEquals("expanded", opened.stateDescription?.toString())
         // The menu by the same name.
         compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Alex Urban, user menu")).assertExists()
 
         compose.onNode(avatar).performSemantics(SemanticsActions.Collapse)
         compose.waitForIdle()
         assertTrue(!isOpen(), "and closes it")
+        val again = checkNotNull(AccessibilityNodes(compose.activity).of(compose.onNode(avatar).fetchSemanticsNode()))
+        assertEquals("collapsed", again.stateDescription?.toString())
     }
 
     /** Where the menu stands on the screen, in pixels. */
@@ -439,6 +541,30 @@ class AvatarMenuDrawnTest {
     fun change2_C1_sidewaysItScrollsWithinTheScreensHeight() {
         shell()
         underTheAvatarAndWhole(Rect(0f, 0f, 1560f, 720f), fontScale = 1.3f)
+    }
+
+    @Test
+    @Config(qualifiers = "w780dp-h360dp-land-xhdpi")
+    fun change2_C1_sidewaysItKeepsClearOfTheSystemsBars() {
+        shell()
+        // The gesture bar along the foot, 24 dp, and the camera's cutout at
+        // the left, 32 dp.
+        val bars = androidx.core.view.WindowInsetsCompat.Builder()
+            .setInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars(), androidx.core.graphics.Insets.of(0, 0, 0, 24 * 2))
+            .setInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout(), androidx.core.graphics.Insets.of(32 * 2, 0, 0, 0))
+            .build()
+        compose.runOnUiThread {
+            val view = (compose.onRoot().fetchSemanticsNode().root as ViewRootForTest).view
+            androidx.core.view.ViewCompat.dispatchApplyWindowInsets(view, bars)
+        }
+        compose.waitForIdle()
+        open()
+        val menu = onScreen()
+        assertTrue(menu.bottom <= (360 - 24 - 8) * 2 + 1, "the menu $menu ends 8 dp over the gesture bar")
+        // Everything in it can still be reached.
+        item("sign out").performScrollTo()
+        val signOut = compose.onNode(inMenu and hasText("sign out")).fetchSemanticsNode().boundsInRoot
+        assertTrue(signOut.height >= 48 * 2 - 1, "sign out whole, $signOut")
     }
 
     @Test

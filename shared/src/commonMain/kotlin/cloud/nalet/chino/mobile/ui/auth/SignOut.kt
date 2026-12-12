@@ -23,6 +23,7 @@ import cloud.nalet.chino.mobile.ui.downloads.downloadsOf
 import cloud.nalet.chino.mobile.ui.downloads.signOutOfThisPhone
 import cloud.nalet.chino.mobile.ui.downloads.withCastingSentence
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -37,12 +38,18 @@ class SignOut internal constructor(
     private val nav: Navigator,
     private val scope: CoroutineScope,
     private val account: () -> String?,
+    /** The accounts whose sign-out runs, pressed here or anywhere else. */
+    private val inFlight: () -> Set<String>,
 ) {
+    /** This one started, and runs until the screen goes. */
+    private var started by mutableStateOf(false)
+
     /** A sign-out runs to its end once started (the TV's last position
      *  written first, up to a few seconds): busy until the screen goes, and
-     *  no second one meanwhile. */
-    var running by mutableStateOf(false)
-        private set
+     *  no second one meanwhile for the account - not here, and not where
+     *  another screen offers sign out. */
+    val running: Boolean
+        get() = started || account()?.let { it in inFlight() } == true
 
     /** The question's account, and the downloads that go with it; null while
      *  nothing is asked. */
@@ -51,6 +58,7 @@ class SignOut internal constructor(
 
     /** "Sign out" pressed. */
     fun press() {
+        if (running) return
         val id = account() ?: return
         val summary = downloadsOf(container, id)
         if (asksBeforeLeaving(summary, container, id)) asked = id to summary else run(id, castingSaid = false)
@@ -61,12 +69,20 @@ class SignOut internal constructor(
     }
 
     internal fun run(id: String, castingSaid: Boolean) {
-        if (running) return
-        running = true
+        if (started) return
+        // The account's one sign-out: none starts while another runs.
+        var claimed = false
+        container.signOutsRunning.update { if (id in it) it else it + id.also { claimed = true } }
+        if (!claimed) return
+        started = true
         scope.launch {
-            signOutOfThisPhone(container, id, castingSaid)
-            val remaining = container.accountStore.snapshotBlocking().accounts
-            if (remaining.isEmpty()) nav.replaceAll(AuthScreen()) else nav.replaceAll(AccountPickerScreen())
+            try {
+                signOutOfThisPhone(container, id, castingSaid)
+                val remaining = container.accountStore.snapshotBlocking().accounts
+                if (remaining.isEmpty()) nav.replaceAll(AuthScreen()) else nav.replaceAll(AccountPickerScreen())
+            } finally {
+                container.signOutsRunning.update { it - id }
+            }
         }
     }
 }
@@ -79,7 +95,8 @@ fun rememberSignOut(): SignOut {
     val scope = rememberCoroutineScope()
     val active by container.accountStore.activeAccount.collectAsState(initial = null)
     val id by rememberUpdatedState(active?.id)
-    return remember(container, nav, scope) { SignOut(container, nav, scope) { id } }
+    val running by container.signOutsRunning.collectAsState()
+    return remember(container, nav, scope) { SignOut(container, nav, scope, account = { id }, inFlight = { running }) }
 }
 
 /** The question before a sign-out that deletes downloads or stops a cast,

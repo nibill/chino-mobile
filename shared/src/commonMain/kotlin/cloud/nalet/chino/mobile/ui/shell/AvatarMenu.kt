@@ -65,6 +65,9 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Constraints
@@ -115,6 +118,10 @@ import com.composables.icons.lucide.User
  *  change 2.C9). */
 internal fun userMenuName(displayName: String): String = "$displayName, user menu"
 
+/** Whether the avatar's menu is open, as a screen reader says it. */
+internal const val MENU_EXPANDED = "expanded"
+internal const val MENU_COLLAPSED = "collapsed"
+
 /** The words of the menu's items (2.8). */
 internal const val MENU_ACCOUNT = "account"
 internal const val MENU_SETTINGS = "settings"
@@ -141,8 +148,13 @@ internal fun AvatarMenu(
 ) {
     val density = LocalDensity.current
     var open by remember { mutableStateOf(false) }
-    // The window, and where the avatar ends in it.
+    // The window, and where the avatar ends in it; the system's bars and
+    // cutouts, which the menu keeps clear of.
     var window by remember { mutableStateOf(IntSize.Zero) }
+    val safe = WindowInsets.safeDrawing
+    val insetStart = safe.getLeft(density, LayoutDirection.Ltr)
+    val insetEnd = safe.getRight(density, LayoutDirection.Ltr)
+    val insetBottom = safe.getBottom(density)
     var avatarFoot by remember { mutableFloatStateOf(Float.NaN) }
     val leave: () -> Unit = { open = false }
     Box {
@@ -156,7 +168,9 @@ internal fun AvatarMenu(
                 // One name for the two: the avatar's own is whose it is.
                 .clearAndSetSemantics {
                     contentDescription = userMenuName(displayName)
-                    // Whether it is open, as a screen reader says it.
+                    // Whether it is open, said as its state, and what opens
+                    // or closes it.
+                    stateDescription = if (open) MENU_EXPANDED else MENU_COLLAPSED
                     if (open) collapse { leave(); true } else expand { open = true; true }
                 },
         ) {
@@ -166,11 +180,14 @@ internal fun AvatarMenu(
             // Under the bar where it is known, else under the avatar.
             val top = if (barFoot.isNaN() || avatarFoot.isNaN()) avatarFoot else maxOf(barFoot, avatarFoot)
             val gap = with(density) { MENU_GAP.roundToPx() } + if (top.isNaN()) 0 else (top - avatarFoot).toInt()
-            val position = remember(density, gap) { with(density) { UnderTheAvatar(gap = gap, margin = MENU_MARGIN.roundToPx()) } }
-            // The window's width, and its height under the bar: the menu
-            // keeps within them, and scrolls where it doesn't fit.
+            val position = remember(density, gap, insetStart, insetEnd) {
+                with(density) { UnderTheAvatar(gap = gap, margin = MENU_MARGIN.roundToPx(), left = insetStart, right = insetEnd) }
+            }
+            // The window's width and its height under the bar, inside the
+            // system's bars: the menu keeps within them, and scrolls where it
+            // doesn't fit.
             val room = if (window == IntSize.Zero || top.isNaN()) DpSize.Unspecified else with(density) {
-                DpSize(window.width.toDp(), (window.height - top).toDp())
+                DpSize((window.width - insetStart - insetEnd).toDp(), (window.height - top - insetBottom).toDp())
             }
             // Focusable: Back and Esc reach it, and a tap outside it closes it
             // rather than pressing what is under it.
@@ -357,9 +374,15 @@ private val MENU_MARGIN = 8.dp
  * Where the menu opens: [gap] under the avatar - under the bar, where the
  * avatar ends above the bar's foot - its end on the avatar's, the right edge
  * where people read from the left, and never nearer than [margin] to the
- * window's sides. In pixels.
+ * window's sides, inside what the system's bars and cutouts take of them on
+ * the [left] and the [right]. In pixels.
  */
-internal class UnderTheAvatar(private val gap: Int, private val margin: Int) : PopupPositionProvider {
+internal class UnderTheAvatar(
+    private val gap: Int,
+    private val margin: Int,
+    private val left: Int = 0,
+    private val right: Int = 0,
+) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
         windowSize: IntSize,
@@ -368,7 +391,7 @@ internal class UnderTheAvatar(private val gap: Int, private val margin: Int) : P
     ): IntOffset {
         val x = if (layoutDirection == LayoutDirection.Ltr) anchorBounds.right - popupContentSize.width else anchorBounds.left
         return IntOffset(
-            x.coerceAtMost(windowSize.width - margin - popupContentSize.width).coerceAtLeast(margin),
+            x.coerceAtMost(windowSize.width - right - margin - popupContentSize.width).coerceAtLeast(left + margin),
             anchorBounds.bottom + gap,
         )
     }

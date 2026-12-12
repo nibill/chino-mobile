@@ -136,4 +136,51 @@ class SignOutBusyTest {
     @Test
     fun aSignOutFromTheAccountsPageWhileItCastsIsBusyUntilDoneAndRunsOnce() =
         signsOutOnceAndShowsItBusy(ProfileScreen(), signOutRow = "Sign out")
+
+    @Test
+    fun change2_C1_oneSignOutAtATimeForAnAccountWhereverItIsPressed() {
+        val c = container()
+        runBlocking {
+            c.accountStore.addOrUpdate(account("ben"), setActive = false)
+            c.accountStore.addOrUpdate(account("anna"), setActive = true)
+        }
+        val tv = SlowTv()
+        c.castingDeviceOf = { id -> "Living Room TV".takeIf { id == "anna" } }
+        c.leaveCasting = tv.leave
+        // Two places that offer sign out on one screen: the avatar's menu
+        // and settings, each with its own.
+        lateinit var menu: cloud.nalet.chino.mobile.ui.auth.SignOut
+        lateinit var settings: cloud.nalet.chino.mobile.ui.auth.SignOut
+        val both = object : Screen {
+            override val key = "both"
+
+            @Composable
+            override fun Content() {
+                menu = cloud.nalet.chino.mobile.ui.auth.rememberSignOut()
+                settings = cloud.nalet.chino.mobile.ui.auth.rememberSignOut()
+                androidx.compose.material3.Text("anna")
+            }
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalAppContainer provides c, LocalSignInLauncher provides NoSignIn) { Navigator(both) }
+        }
+        compose.waitUntil(10_000) { c.accountStore.snapshotBlocking().activeAccount?.id == "anna" }
+        compose.waitForIdle()
+
+        // The menu's runs, the TV slow to take her position.
+        compose.runOnIdle { menu.run("anna", castingSaid = true) }
+        compose.waitUntil(10_000) { tv.leaves == 1 }
+        // Settings' is busy too, and starts nothing.
+        compose.runOnIdle {
+            assertEquals(true, settings.running)
+            settings.press()
+            settings.run("anna", castingSaid = true)
+        }
+        compose.waitForIdle()
+        assertEquals(1, tv.leaves)
+
+        tv.release.complete(Unit)
+        compose.waitUntil(10_000) { c.accountStore.snapshotBlocking().accounts.none { it.id == "anna" } }
+        assertEquals(1, tv.leaves)
+    }
 }

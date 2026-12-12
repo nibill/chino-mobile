@@ -732,6 +732,11 @@ class AppContainer(
      *  toasts (ui/components/Toast.kt). */
     val toasts = MutableSharedFlow<Toast>(extraBufferCapacity = 4)
 
+    /** The accounts whose sign-out runs, wherever it was pressed - the
+     *  avatar's menu, the account page, settings: one at a time for an
+     *  account (ui/auth/SignOut.kt). */
+    val signOutsRunning = MutableStateFlow<Set<String>>(emptySet())
+
     /** The player's positions: sent at once, or kept and sent once the
      *  server can be reached again - with their age, and with the bearer of
      *  the account that played them. */
