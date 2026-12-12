@@ -16,8 +16,14 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
+// On the SDK the other tests use (issue 39). On SDK 35 and later,
+// Robolectric's set-up of each test loads its native runtime, which opens
+// the jar its fonts come from as a zip file system and never closes it; it
+// threw FileSystemAlreadyExistsException, before the test's first step, when
+// that file system was open in the test process already. On SDK 34 the set-up
+// does not load the native runtime, so a test of plain classes never meets it.
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [34])
 class DownloadLocksTest {
     private val context: Context = RuntimeEnvironment.getApplication()
 

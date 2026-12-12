@@ -401,11 +401,22 @@ class AddonActionsDrawnTest {
     @Test
     fun ofTwoToastsTheNewestIsHeard() {
         var toasts by mutableStateOf(listOf(Toast(1, "Kept Sintel")))
+        // The test's clock is moved by hand (issue 39): the region says the
+        // newest SAID_AGAIN_AFTER_MS after it went empty, on that clock. A
+        // waitUntil moves it one frame per poll, within a time on the wall,
+        // and on a busy machine the wall's time ran out first.
+        compose.mainClock.autoAdvance = false
         compose.setContent { AddonToaster(toasts) }
-        compose.waitUntil(5_000) { toastHeard() == "Kept Sintel" }
-        // A second one while the first still shows: it is the one heard.
+        compose.mainClock.advanceTimeBy(100)
+        assertEquals("Kept Sintel", toastHeard())
+        // A second one while the first still shows: the region goes empty,
+        // then says the second.
         toasts = listOf(Toast(1, "Kept Sintel"), Toast(2, "Let go of Sintel"))
-        compose.waitUntil(5_000) { toastHeard() == "Let go of Sintel" }
+        Snapshot.sendApplyNotifications()
+        compose.mainClock.advanceTimeBy(100)
+        assertEquals(null, toastHeard())
+        compose.mainClock.advanceTimeBy(SAID_AGAIN_AFTER_MS)
+        assertEquals("Let go of Sintel", toastHeard())
     }
 
     /** What the toasts' region says to a screen reader. */
