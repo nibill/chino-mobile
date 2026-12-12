@@ -144,10 +144,18 @@ internal fun AvatarMenu(
     onSignOut: () -> Unit,
     signOutEnabled: Boolean = true,
     size: Dp = 36.dp,
+    /** The square a finger touches, the avatar in its middle: a phone's
+     *  48 dp (2.C3). The menu's right edge is on the avatar's. */
+    touch: Dp = size,
     barFoot: Float = Float.NaN,
+    /** Whether it is open, where that is kept beyond this avatar: the
+     *  shell's, so that the menu stays open as the phone turns and the bar
+     *  is drawn anew. */
+    openState: androidx.compose.runtime.MutableState<Boolean>? = null,
 ) {
     val density = LocalDensity.current
-    var open by remember { mutableStateOf(false) }
+    val own = remember { mutableStateOf(false) }
+    var open by (openState ?: own)
     // The window, and where the avatar ends in it; the system's bars and
     // cutouts, which the menu keeps clear of.
     var window by remember { mutableStateOf(IntSize.Zero) }
@@ -157,13 +165,10 @@ internal fun AvatarMenu(
     val insetBottom = safe.getBottom(density)
     var avatarFoot by remember { mutableFloatStateOf(Float.NaN) }
     val leave: () -> Unit = { open = false }
-    Box {
+    Box(contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
-                .onGloballyPositioned { at ->
-                    window = at.findRootCoordinates().size
-                    avatarFoot = at.localToRoot(Offset(0f, at.size.height.toFloat())).y
-                }
+                .size(touch)
                 .clickable(role = Role.Button) { open = !open }
                 // One name for the two: the avatar's own is whose it is.
                 .clearAndSetSemantics {
@@ -173,9 +178,19 @@ internal fun AvatarMenu(
                     stateDescription = if (open) MENU_EXPANDED else MENU_COLLAPSED
                     if (open) collapse { leave(); true } else expand { open = true; true }
                 },
+            contentAlignment = Alignment.Center,
+        ) {}
+        // The avatar, which the menu opens under.
+        Box(
+            modifier = Modifier
+                .onGloballyPositioned { at ->
+                    window = at.findRootCoordinates().size
+                    avatarFoot = at.localToRoot(Offset(0f, at.size.height.toFloat())).y
+                }
+                // The button says whose it is.
+                .clearAndSetSemantics {},
         ) {
             Avatar(displayName = displayName, email = email, size = size)
-        }
         if (open) {
             // Under the bar where it is known, else under the avatar.
             val top = if (barFoot.isNaN() || avatarFoot.isNaN()) avatarFoot else maxOf(barFoot, avatarFoot)
@@ -206,6 +221,7 @@ internal fun AvatarMenu(
                     }
                 }
             }
+        }
         }
     }
 }

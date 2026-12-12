@@ -134,10 +134,16 @@ class TabClosesSearchTest {
 
     private fun shows(text: String) = compose.onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
-    private fun words() = field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+    /** The field's words; none where the field has closed, as on a phone
+     *  held upright (2.C3). */
+    private fun words() = compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().singleOrNull()
+        ?.config?.get(SemanticsProperties.EditableText)?.text.orEmpty()
 
     /** Types [words] and waits for their results. */
     private fun search(words: String) {
+        // Upright, the search icon opens the field first (2.C3).
+        val icon = androidx.compose.ui.test.hasClickAction() and hasContentDescription("search")
+        if (compose.onAllNodes(icon).fetchSemanticsNodes().isNotEmpty()) compose.onNode(icon).performClick()
         field.performTextInput(words)
         compose.waitUntil(20_000) { shows("Lantern Field") }
     }

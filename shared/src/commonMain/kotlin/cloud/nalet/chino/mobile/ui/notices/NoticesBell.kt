@@ -37,7 +37,7 @@ import com.composables.icons.lucide.Lucide
  * has no bell at all.
  */
 @Composable
-fun NoticesBell(onClick: () -> Unit) {
+fun NoticesBell(onClick: () -> Unit, touch: androidx.compose.ui.unit.Dp = 36.dp) {
     val container = LocalAppContainer.current
     val state by container.notices.state.collectAsState()
     // Not while the server can't be reached: its notices can't be read, on
@@ -46,12 +46,18 @@ fun NoticesBell(onClick: () -> Unit) {
     if (reach == cloud.nalet.chino.mobile.data.downloads.Reach.Unreachable) return
     val list = state.list ?: return
     val badge = badgeText(list.unread)
-    // The top bar's icon cell: 36dp, a 20dp glyph.
+    // The top bar's icon cell: 36dp, a 20dp glyph, in [touch] to touch - a
+    // phone's 48 dp (2.C3).
+    Box(
+        modifier = Modifier
+            .size(touch)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
     Box(
         modifier = Modifier
             .size(36.dp)
-            .clip(RectangleShape)
-            .clickable(onClick = onClick),
+            .clip(RectangleShape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -76,5 +82,6 @@ fun NoticesBell(onClick: () -> Unit) {
                 Text(text = badge, color = ChinoOnFill, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, style = ChinoMono)
             }
         }
+    }
     }
 }

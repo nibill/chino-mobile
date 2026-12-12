@@ -496,14 +496,28 @@ class AvatarMenuDrawnTest {
         return Rect(at.x.toFloat(), at.y.toFloat(), (at.x + view.width).toFloat(), (at.y + view.height).toFloat())
     }
 
+    /** Where the bar ends under [button], in the window: under its 1 dp
+     *  rule, read from the drawn window. */
+    private fun barFoot(button: Rect): Float {
+        compose.waitForIdle()
+        val root = compose.activity.window.decorView
+        val picture = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread { root.draw(android.graphics.Canvas(picture)) }
+        val rule = 0xFF1F2633.toInt()
+        fun near(a: Int) = listOf(16, 8, 0).all { kotlin.math.abs(((a shr it) and 0xFF) - ((rule shr it) and 0xFF)) <= 6 }
+        val x = (button.left - 4).toInt()
+        return ((button.bottom.toInt() until picture.height).first { near(picture.getPixel(x, it)) } + 1 * 2).toFloat()
+    }
+
     private fun underTheAvatarAndWhole(screen: Rect, fontScale: Float = 1f) {
         open()
         val button = compose.onNode(avatar).fetchSemanticsNode().boundsInWindow
         val menu = onScreen()
-        assertEquals(button.right, menu.right, 1f, "its right edge on the avatar's")
-        // The bar ends 14 dp under the 36 dp avatar in its 63 dp row, and a
-        // 1 dp rule under that.
-        assertEquals(button.bottom + (14 + 4) * 2, menu.top, 2f, "4 dp under the bar")
+        // Upright the avatar is drawn 28 dp in its 48 dp to touch (2.C3): its
+        // right edge 10 dp inside.
+        val upright = screen.width < 600 * 2
+        assertEquals(if (upright) button.right - 10 * 2 else button.right, menu.right, 1f, "its right edge on the avatar's")
+        assertEquals(barFoot(button) + 4 * 2, menu.top, 2f, "4 dp under the bar")
         // It takes the focus from the window under it: Back and Esc reach
         // it, and a tap outside it doesn't press what is there.
         assertEquals(0, (window().layoutParams as WindowManager.LayoutParams).flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)

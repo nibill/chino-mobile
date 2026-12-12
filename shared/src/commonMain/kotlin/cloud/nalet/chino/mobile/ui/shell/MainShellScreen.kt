@@ -119,6 +119,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import com.composables.icons.lucide.ArrowLeft
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 
 /**
  * Main signed-in shell. Responsive split mirrors chino-web's tablet-vs-
@@ -188,26 +192,36 @@ class MainShellScreen(
         var searchQuery by rememberSaveable { mutableStateOf("") }
         // Where settings goes back to: the view it was opened from (2.C3).
         var returnTo by rememberSaveable { mutableStateOf(Section.Home) }
+        // The field opened with the search icon on a phone (2.C3).
+        var searching by rememberSaveable { mutableStateOf(false) }
         // A tap on a tab, a tap on × and typing, by the one rule (shellStep,
         // change 9.C11): a tab closes the search and the keyboard, × empties
         // the field and gives it the focus and the keyboard.
-        val view = ShellView(section, searchQuery, returnTo)
+        val view = ShellView(section, searchQuery, returnTo, searching)
         val focus = LocalFocusManager.current
         val keyboard = LocalSoftwareKeyboardController.current
         val searchFocus = remember { FocusRequester() }
+        val searchIconFocus = remember { FocusRequester() }
         val onInput: (ShellInput) -> Unit = { input ->
-            val step = shellStep(ShellView(section, searchQuery, returnTo), input)
+            val step = shellStep(ShellView(section, searchQuery, returnTo, searching), input)
             section = step.view.section
             searchQuery = step.view.query
             returnTo = step.view.returnTo
+            searching = step.view.searching
             when (step.keyboard) {
                 Keyboard.Closes -> {
                     focus.clearFocus()
                     keyboard?.hide()
                 }
+                // In the press itself, so that a phone brings up its keyboard.
                 Keyboard.Opens -> {
-                    searchFocus.requestFocus()
+                    searchFocus.focusIfThere()
                     keyboard?.show()
+                }
+                Keyboard.ClosesToSearchIcon -> {
+                    keyboard?.hide()
+                    focus.clearFocus()
+                    searchIconFocus.focusIfThere()
                 }
                 Keyboard.AsItIs -> Unit
             }
@@ -250,7 +264,10 @@ class MainShellScreen(
             // phone's Back go back to where it was opened. Where the rail
             // is, settings stays the gear at its foot.
             val settingsScreen = !isWide && view.section == Section.Settings && !view.showsResults
-            SystemBackHandler(enabled = settingsScreen) { onInput(ShellInput.Back) }
+            // The field open across a phone's bar: its back arrow and the
+            // phone's Back close it (2.C3, figure 9.6).
+            val fieldOpen = !isWide && view.fieldOpen
+            SystemBackHandler(enabled = settingsScreen || fieldOpen) { onInput(ShellInput.Back) }
             ShellLayout(
                 isWide = isWide,
                 currentTab = view.currentTab,
@@ -261,6 +278,14 @@ class MainShellScreen(
                 searchFocus = searchFocus,
                 onSettings = { onInput(ShellInput.Tab(Section.Settings)) },
                 settingsBack = if (settingsScreen) ({ onInput(ShellInput.Back) }) else null,
+                fieldOpen = fieldOpen,
+                // The field's state as it is at the moment it is asked: in the
+                // press that opens or closes it, before the bar is drawn again.
+                fieldOpenNow = { !isWide && (searching || searchQuery.isNotEmpty()) },
+                onSearch = { onInput(ShellInput.Search) },
+                onCloseSearch = { onInput(ShellInput.Back) },
+                onHome = { onInput(ShellInput.Tab(Section.Home)) },
+                searchIconFocus = searchIconFocus,
             ) {
                 // Zap's entry on home where the tabs are, which have no zap;
                 // where the rail is, zap is in it.
@@ -411,20 +436,48 @@ private fun ShellLayout(
     onSettings: () -> Unit,
     /** Settings shows as a screen in the frame: its bar's back arrow. */
     settingsBack: (() -> Unit)?,
+    /** A phone's field is open across its bar. */
+    fieldOpen: Boolean,
+    fieldOpenNow: () -> Boolean,
+    onSearch: () -> Unit,
+    onCloseSearch: () -> Unit,
+    onHome: () -> Unit,
+    searchIconFocus: FocusRequester,
     content: @Composable () -> Unit,
 ) {
+    // The avatar's menu, open or not, kept as the phone turns and the bar
+    // changes (section 2.4.3).
+    val menuOpen = remember { mutableStateOf(false) }
     FrameLayout(
         isWide = isWide,
         currentTab = currentTab,
         onChange = onChange,
         topBar = {
-            if (settingsBack != null) BackBar(title = SETTINGS_TITLE, onBack = settingsBack) else TopBar(
-                searchQuery = searchQuery,
-                onSearchChange = onSearchChange,
-                onSearchClear = onSearchClear,
-                searchFocus = searchFocus,
-                onSettings = onSettings,
-            )
+            when {
+                settingsBack != null -> BackBar(title = SETTINGS_TITLE, onBack = settingsBack)
+                isWide -> TopBar(
+                    searchQuery = searchQuery,
+                    onSearchChange = onSearchChange,
+                    onSearchClear = onSearchClear,
+                    searchFocus = searchFocus,
+                    onSettings = onSettings,
+                    menuOpen = menuOpen,
+                )
+                else -> PhoneBar(
+                    fieldOpen = fieldOpen,
+                    fieldOpenNow = fieldOpenNow,
+                    menuOpen = menuOpen,
+                    searchQuery = searchQuery,
+                    onSearchChange = onSearchChange,
+                    onSearchClear = onSearchClear,
+                    searchFocus = searchFocus,
+                    searchIconFocus = searchIconFocus,
+                    onSearch = onSearch,
+                    onCloseSearch = onCloseSearch,
+                    onHome = onHome,
+                    onSettings = onSettings,
+                )
+            }
         },
         content = content,
     )
@@ -637,7 +690,7 @@ private fun BottomNav(active: Section?, onChange: (Section) -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .height(63.dp)
+                .height(PHONE_BAR - 1.dp)
                 .selectableGroup(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -690,6 +743,203 @@ internal const val SETTINGS_TITLE = "settings"
 /** The back arrow's name for a screen reader. */
 internal const val BACK = "back"
 
+/** A phone's bar and its tabs, each with its 1 dp rule (figure 2.8). */
+internal val PHONE_BAR = 56.dp
+
+/** What a finger touches in them, at least (section 2.4.1). */
+internal val TOUCH = 48.dp
+
+/** The avatar in a phone's bar (figure 2.8). */
+internal val PHONE_AVATAR = 28.dp
+
+/** The words of a phone's bar (2.8, 9.9). */
+internal const val PRODUCT_NAME = "chino"
+internal const val SEARCH = "search"
+internal const val CLOSE_SEARCH = "close search"
+internal const val PHONE_PLACEHOLDER = "search…"
+
+/** Gives the focus to what [this] is on, where it is drawn: the field or the
+ *  search icon may not be, at another width. */
+private fun FocusRequester.focusIfThere() {
+    runCatching { requestFocus() }
+}
+
+/**
+ * What is not [shown] stays drawn and composed, hidden from sight and from a
+ * screen reader; what lies over it takes the finger.
+ */
+private fun Modifier.shownWhen(shown: Boolean): Modifier =
+    if (shown) {
+        // Every touch on it is its own: none falls through to the layer under it.
+        this.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+    } else {
+        this.graphicsLayer { alpha = 0f }.clearAndSetSemantics {}
+    }
+
+/**
+ * Two layers of one size, the higher of the two and at least as high as
+ * [modifier] asks: [firstOnTop] puts the first over the second, else the
+ * second over the first. The one on top takes every touch on it, so none
+ * reaches the one under it.
+ */
+@Composable
+private fun OneOverTheOther(modifier: Modifier, firstOnTop: Boolean, content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content = content, modifier = modifier) { layers, constraints ->
+        val width = constraints.maxWidth
+        val height = maxOf(constraints.minHeight, layers.maxOf { it.maxIntrinsicHeight(width) })
+        val placed = layers.map { it.measure(androidx.compose.ui.unit.Constraints.fixed(width, height)) }
+        layout(width, height) {
+            val order = if (firstOnTop) placed.reversed() else placed
+            order.forEach { it.place(0, 0) }
+        }
+    }
+}
+
+/**
+ * A phone's bar held upright (section 2.4.1, figure 2.8; change 2.C3): chino
+ * led by the design system's chevron, which leads home; the search icon; the
+ * bell; the avatar and its menu. 56 dp high with its rule, everything in it
+ * answering on 48 dp. The search icon opens the field across the whole bar
+ * with a back arrow (figure 9.6), which closes it.
+ */
+@Composable
+private fun PhoneBar(
+    fieldOpen: Boolean,
+    fieldOpenNow: () -> Boolean,
+    menuOpen: androidx.compose.runtime.MutableState<Boolean>,
+    searchQuery: String,
+    onSearchChange: (String) -> Unit,
+    onSearchClear: () -> Unit,
+    searchFocus: FocusRequester,
+    searchIconFocus: FocusRequester,
+    onSearch: () -> Unit,
+    onCloseSearch: () -> Unit,
+    onHome: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    val nav = LocalNavigator.currentOrThrow
+    val container = LocalAppContainer.current
+    val activeAccount by container.accountStore.activeAccount.collectAsState(initial = null)
+    val signOut = rememberSignOut()
+    SignOutQuestion(signOut)
+    var barFoot by remember { mutableFloatStateOf(Float.NaN) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ChinoBg2)
+            .onGloballyPositioned { barFoot = it.boundsInRoot().bottom },
+    ) {
+        // Two layers, both drawn and composed: the field with its back arrow,
+        // and chino, the search icon, the bell and the avatar. The one that
+        // shows lies over the other, which is hidden from sight, from a
+        // screen reader and from a finger; so a press gives the focus to the
+        // field, or back to the search icon, at once, in its own handler.
+        OneOverTheOther(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .heightIn(min = PHONE_BAR - 1.dp),
+            firstOnTop = fieldOpen,
+        ) {
+            Row(
+                modifier = Modifier.shownWhen(fieldOpen).padding(start = 2.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(TOUCH)
+                        .focusProperties { canFocus = fieldOpenNow() }
+                        .clickable(role = Role.Button, onClick = onCloseSearch)
+                        .semantics { contentDescription = CLOSE_SEARCH },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(imageVector = Lucide.ArrowLeft, contentDescription = null, tint = ChinoFg, modifier = Modifier.size(20.dp))
+                }
+                SearchField(
+                    modifier = Modifier.weight(1f),
+                    query = searchQuery,
+                    onChange = onSearchChange,
+                    onClear = onSearchClear,
+                    focus = searchFocus,
+                    placeholder = PHONE_PLACEHOLDER,
+                    canFocus = fieldOpenNow,
+                )
+            }
+            Row(
+                modifier = Modifier.shownWhen(!fieldOpen).padding(start = 4.dp, end = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ProductName(onClick = onHome)
+                Spacer(Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .size(TOUCH)
+                        .focusProperties { canFocus = !fieldOpenNow() }
+                        .focusRequester(searchIconFocus)
+                        .clickable(role = Role.Button, onClick = onSearch)
+                        .semantics { contentDescription = SEARCH },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(imageVector = Lucide.Search, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+                NoticesBell(onClick = { nav.push(NoticesScreen()) }, touch = TOUCH)
+                val acct = activeAccount
+                if (acct != null) {
+                    AvatarMenu(
+                        displayName = acct.displayName,
+                        email = acct.email,
+                        pages = pagesInMenu(contributionsView().contributions),
+                        onAccount = { nav.push(ProfileScreen()) },
+                        onSettings = onSettings,
+                        onPage = { page -> nav.push(AddonPageScreen(page.addon, page.key)) },
+                        onSignOut = signOut::press,
+                        signOutEnabled = !signOut.running,
+                        size = PHONE_AVATAR,
+                        touch = TOUCH,
+                        barFoot = barFoot,
+                        openState = menuOpen,
+                    )
+                }
+            }
+        }
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(ChinoBorder))
+    }
+}
+
+/** chino, led by the design system's chevron, in the monospace face: it leads
+ *  home (2.8), as the mark ">c" does on a computer. */
+@Composable
+private fun ProductName(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .heightIn(min = TOUCH)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        DsChevron(modifier = Modifier.size(16.dp))
+        Text(text = PRODUCT_NAME, color = ChinoFg2, fontSize = 18.sp, fontWeight = FontWeight.Bold, style = ChinoMono, maxLines = 1)
+    }
+}
+
+/** The design system's chevron: a blue stroke, M2 2 L11 9 L2 16 on 14 × 18,
+ *  3 wide. */
+@Composable
+private fun DsChevron(modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier = modifier) {
+        val scale = minOf(size.width / 14f, size.height / 18f)
+        val dx = (size.width - 14f * scale) / 2f
+        val dy = (size.height - 18f * scale) / 2f
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(dx + 2f * scale, dy + 2f * scale)
+            lineTo(dx + 11f * scale, dy + 9f * scale)
+            lineTo(dx + 2f * scale, dy + 16f * scale)
+        }
+        drawPath(path, ChinoCloudBlue, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f * scale))
+    }
+}
+
 /**
  * The bar of a screen opened from a view on a phone held upright, in place of
  * the top bar (section 2.4.1, figure 16.8): the back arrow, 48 dp to touch,
@@ -703,7 +953,7 @@ private fun BackBar(title: String, onBack: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .heightIn(min = 63.dp)
+                .heightIn(min = PHONE_BAR - 1.dp)
                 .padding(start = 2.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -739,6 +989,7 @@ private fun TopBar(
     onSearchClear: () -> Unit,
     searchFocus: FocusRequester,
     onSettings: () -> Unit,
+    menuOpen: androidx.compose.runtime.MutableState<Boolean>,
 ) {
     val nav = LocalNavigator.currentOrThrow
     // Read the active account hot-flow so the top-right avatar reflects the
@@ -818,6 +1069,7 @@ private fun TopBar(
                         onSignOut = signOut::press,
                         signOutEnabled = !signOut.running,
                         barFoot = barFoot,
+                        openState = menuOpen,
                     )
                 } else {
                     IconCell(icon = Lucide.User, contentDescription = "Account")
@@ -845,6 +1097,9 @@ private fun SearchField(
     onClear: () -> Unit,
     /** Gives the field the focus, and the keyboard with it. */
     focus: FocusRequester,
+    placeholder: String = "Search movies, shows…",
+    /** Whether it may have the focus, asked as the focus is given. */
+    canFocus: () -> Boolean = { true },
 ) {
     // Real text input — drives SearchResultsSection inline (chino-web's
     // inline-search behaviour). Clearing the query reverts the main
@@ -880,7 +1135,9 @@ private fun SearchField(
             decorationBox = { inner ->
                 if (query.isEmpty()) {
                     Text(
-                        text = "Search movies, shows…",
+                        text = placeholder,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         color = ChinoMuted,
                         fontSize = 16.sp,
                         lineHeight = 24.sp,
@@ -888,7 +1145,7 @@ private fun SearchField(
                 }
                 inner()
             },
-            modifier = Modifier.weight(1f).focusRequester(focus),
+            modifier = Modifier.weight(1f).focusProperties { this.canFocus = canFocus() }.focusRequester(focus),
         )
         // Clear-X — only when the field has text. Tap clears the query
         // and reverts the content area to the active section; the field

@@ -70,7 +70,7 @@ class ShellViewTest {
         val step = shellStep(ShellView(Section.Watchlist, query = "lantern"), ShellInput.Clear)
 
         // The page comes back, on the tab as it was.
-        assertEquals(ShellView(Section.Watchlist, query = ""), step.view)
+        assertEquals(ShellView(Section.Watchlist, query = "", searching = true), step.view)
         assertEquals(Section.Watchlist, step.view.currentTab)
         assertEquals(Keyboard.Opens, step.keyboard)
     }
@@ -79,7 +79,7 @@ class ShellViewTest {
     fun change9_C11_typingChangesTheWordsAlone() {
         val step = shellStep(ShellView(Section.Movies, query = "lan"), ShellInput.Typed("lant"))
 
-        assertEquals(ShellView(Section.Movies, query = "lant"), step.view)
+        assertEquals(ShellView(Section.Movies, query = "lant", searching = true), step.view)
         assertEquals(Keyboard.AsItIs, step.keyboard)
     }
 
@@ -121,5 +121,51 @@ class ShellViewTest {
     fun change2_C3_backElsewhereChangesNothing() {
         val home = ShellView(Section.Home, query = "")
         assertEquals(home, shellStep(home, ShellInput.Back).view)
+    }
+
+    @Test
+    fun change2_C3_theSearchIconOpensTheFieldWithTheKeyboardAndThePageStays() {
+        val step = shellStep(ShellView(Section.Movies, query = ""), ShellInput.Search)
+        assertTrue(step.view.fieldOpen)
+        assertEquals(Keyboard.Opens, step.keyboard)
+        // Until the first letter, the page and its tab stay.
+        assertFalse(step.view.showsResults)
+        assertEquals(Section.Movies, step.view.currentTab)
+    }
+
+    @Test
+    fun change2_C3_theBackArrowClosesTheSearchThePageAsItWasAndTheFocusOnTheIcon() {
+        val open = shellStep(ShellView(Section.Movies, query = ""), ShellInput.Search).view
+        val typed = shellStep(open, ShellInput.Typed("lantern")).view
+        val step = shellStep(typed, ShellInput.Back)
+        assertEquals(ShellView(Section.Movies, query = ""), step.view)
+        assertFalse(step.view.fieldOpen)
+        assertEquals(Section.Movies, step.view.currentTab)
+        assertEquals(Keyboard.ClosesToSearchIcon, step.keyboard)
+    }
+
+    @Test
+    fun change2_C3_theCrossAndTheLastLetterKeepTheFieldOpen() {
+        val open = shellStep(ShellView(Section.Home, query = ""), ShellInput.Search).view
+        val typed = shellStep(open, ShellInput.Typed("l")).view
+        assertTrue(shellStep(typed, ShellInput.Typed("")).view.fieldOpen)
+        assertTrue(shellStep(typed, ShellInput.Clear).view.fieldOpen)
+    }
+
+    @Test
+    fun change2_C3_aTabClosesTheOpenField() {
+        val open = shellStep(ShellView(Section.Home, query = ""), ShellInput.Search).view
+        val step = shellStep(open, ShellInput.Tab(Section.Watchlist))
+        assertFalse(step.view.fieldOpen)
+        assertEquals(Section.Watchlist, step.view.currentTab)
+    }
+
+    @Test
+    fun change2_C3_inSettingsBackClosesTheSearchFirst() {
+        val settings = shellStep(ShellView(Section.Series, query = ""), ShellInput.Tab(Section.Settings)).view
+        val searching = shellStep(settings, ShellInput.Typed("l")).view
+        val closed = shellStep(searching, ShellInput.Back).view
+        assertEquals(Section.Settings, closed.section)
+        assertEquals(Section.Series, shellStep(closed, ShellInput.Back).view.section)
     }
 }
