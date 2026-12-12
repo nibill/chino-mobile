@@ -279,6 +279,19 @@ class ZapFromHomeDrawnTest {
         assertEquals(48 * 2f, at.boundsInRoot.width, 1f)
         assertEquals(48 * 2f, at.boundsInRoot.height, 1f)
         assertTrue(at.boundsInRoot.left <= 8 * 2 && at.boundsInRoot.top <= 8 * 2 + 24 * 2, "${at.boundsInRoot}")
+        // Clear of the status bar, 24 dp, and of the camera's cutout at the
+        // left, 32 dp, as a phone with them gives them.
+        val bars = androidx.core.view.WindowInsetsCompat.Builder()
+            .setInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars(), androidx.core.graphics.Insets.of(0, 24 * 2, 0, 0))
+            .setInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout(), androidx.core.graphics.Insets.of(32 * 2, 0, 0, 0))
+            .build()
+        compose.runOnUiThread {
+            val view = (compose.onRoot().fetchSemanticsNode().root as androidx.compose.ui.platform.ViewRootForTest).view
+            androidx.core.view.ViewCompat.dispatchApplyWindowInsets(view, bars)
+        }
+        compose.waitForIdle()
+        val clear = arrow.fetchSemanticsNode().boundsInRoot
+        assertTrue(clear.top >= 24 * 2 && clear.left >= 32 * 2, "the arrow $clear clear of the status bar and the cutout")
         arrow.performClick()
         compose.waitForIdle()
         assertIs<MainShellScreen>(nav.lastItem)

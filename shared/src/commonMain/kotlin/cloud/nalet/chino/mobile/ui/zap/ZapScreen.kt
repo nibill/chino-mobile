@@ -95,9 +95,9 @@ import com.composables.icons.lucide.Maximize
 import com.composables.icons.lucide.Zap
 
 
-/** Zap's way back where the platform has none (iOS): the app's back arrow,
- *  a 40 dp square in its 48 dp to touch, clear of the notch and the status
- *  bar; named "back" for a screen reader. */
+/** Zap's way back where the platform has none (iOS): the app's back arrow on
+ *  the design system's icon button, a 42 dp square in its 48 dp to touch,
+ *  clear of the notch and the status bar; named "back" for a screen reader. */
 @Composable
 internal fun ZapBack(onBack: () -> Unit, modifier: Modifier = Modifier) {
     Box(
@@ -109,7 +109,7 @@ internal fun ZapBack(onBack: () -> Unit, modifier: Modifier = Modifier) {
             .semantics { contentDescription = ZAP_BACK },
         contentAlignment = Alignment.Center,
     ) {
-        Box(modifier = Modifier.size(40.dp).background(ChinoSurfaceHi), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(42.dp).background(ChinoSurfaceHi), contentAlignment = Alignment.Center) {
             Icon(imageVector = Lucide.ArrowLeft, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
         }
     }
