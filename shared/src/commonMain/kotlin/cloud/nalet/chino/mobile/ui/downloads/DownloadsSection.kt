@@ -155,18 +155,25 @@ fun DownloadsSection(
     val groups = remember(entries) { downloadGroups(entries) }
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        // Untitled, the first item draws nothing: the space after it brings
+        // what comes first to the list's 16 dp.
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp, top = if (titled) 16.dp else 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (titled) item(key = "title") {
-            Text(
-                text = "downloads",
-                color = Color.White,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                style = ChinoHeading,
-                modifier = Modifier.semantics { heading() },
-            )
+        // Always the list's first item, titled or not: the list keeps it at
+        // its top, so a banner or the storage line coming above the rest
+        // shows, and isn't scrolled away above it.
+        item(key = "title") {
+            if (titled) {
+                Text(
+                    text = "downloads",
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    style = ChinoHeading,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
         }
         if (reach == Reach.Unreachable) {
             // "Your downloads still play" only where one does: on the phone

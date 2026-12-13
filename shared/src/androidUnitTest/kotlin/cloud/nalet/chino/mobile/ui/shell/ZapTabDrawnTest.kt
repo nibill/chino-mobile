@@ -82,10 +82,17 @@ class ZapTabDrawnTest {
     /** The server can't be reached: every request cut off, unanswered. */
     @Volatile private var down = false
 
+    /** How many answers with a 2xx the server sent. */
+    private val answeredOk = java.util.concurrent.atomic.AtomicInteger()
+
     private val web = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path.orEmpty()
+                return answer(path).also { if (it.status.split(' ').getOrNull(1)?.startsWith("2") == true) answeredOk.incrementAndGet() }
+            }
+
+            private fun answer(path: String): MockResponse {
                 return when {
                     down -> MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AFTER_REQUEST)
                     path == "/api/config" -> json("""{"product":"chino","features":{}}""")
@@ -187,6 +194,15 @@ class ZapTabDrawnTest {
         compose.waitForIdle()
     }
 
+    /** The server cut off, and the app told so once every answer it sent
+     *  before was had: none still on its way says the server is there. */
+    private fun cutOff(c: AppContainer) {
+        down = true
+        compose.waitUntil(10_000) { c.serverReach.answers.value >= answeredOk.get() }
+        c.serverReach.report(answered = false)
+        compose.waitForIdle()
+    }
+
     private fun back() {
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
@@ -274,8 +290,7 @@ class ZapTabDrawnTest {
     @Test
     fun change10_C21_withoutTheServerTheTabsHaveNoZap() {
         val c = shell()
-        down = true
-        c.serverReach.report(answered = false)
+        cutOff(c)
         compose.waitUntil(10_000) { "zap" !in tabs() }
         assertEquals(listOf("home", "movies", "shows", "watchlist"), tabs())
         // Back, the server answers: zap again.
@@ -289,8 +304,7 @@ class ZapTabDrawnTest {
     fun change10_C21_withoutTheServerTheRailHasNoZap() {
         val c = shell()
         assertTrue("Zap" in tabs(), "the rail ${tabs()}")
-        down = true
-        c.serverReach.report(answered = false)
+        cutOff(c)
         compose.waitUntil(10_000) { "Zap" !in tabs() }
     }
 
@@ -299,9 +313,7 @@ class ZapTabDrawnTest {
         val c = shell()
         tab("zap").performClick()
         compose.waitUntil(10_000) { zapShows() }
-        down = true
-        c.serverReach.report(answered = false)
-        compose.waitForIdle()
+        cutOff(c)
         // Not taken from under the person: zap stays, and its tab with it.
         tab("zap").assertIsSelected()
         tab("home").performClick()
@@ -313,9 +325,7 @@ class ZapTabDrawnTest {
         val c = shell()
         tab("zap").performClick()
         compose.waitUntil(10_000) { zapShows() }
-        down = true
-        c.serverReach.report(answered = false)
-        compose.waitForIdle()
+        cutOff(c)
 
         fromTheMenu("settings")
         compose.waitUntil(5_000) { shows("Auto-play next episode") }
