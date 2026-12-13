@@ -108,7 +108,12 @@ import kotlinx.coroutines.delay
  * banner of their own.
  */
 @Composable
-fun DownloadsSection(onPlay: (itemId: String) -> Unit) {
+fun DownloadsSection(
+    onPlay: (itemId: String) -> Unit,
+    /** Their name over the list: false where the phone's back bar has it,
+     *  so the banners are at the list's top (13.4.1, 13.C3). */
+    titled: Boolean = true,
+) {
     val container = LocalAppContainer.current
     val downloads = container.downloads ?: return
     val device = LocalDeviceKind.current
@@ -153,7 +158,7 @@ fun DownloadsSection(onPlay: (itemId: String) -> Unit) {
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "title") {
+        if (titled) item(key = "title") {
             Text(
                 text = "downloads",
                 color = Color.White,

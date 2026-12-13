@@ -27,6 +27,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -128,11 +129,38 @@ class PhoneTabsDrawnTest {
     private var room by mutableStateOf<DpSize?>(null)
 
     /** The shell, on a phone that keeps downloads where [downloads], opened
-     *  on [start]. */
-    private fun shell(downloads: Boolean = false, start: Section = Section.Home): AppContainer {
+     *  on [start]; drawn by [restoration] where a test makes the activity
+     *  again. */
+    private fun shell(downloads: Boolean = false, start: Section = Section.Home, restoration: StateRestorationTester? = null): AppContainer {
         // A phone that keeps downloads asks the system whether it has a
         // connection before it asks the server: it has one.
         if (downloads) connected()
+        val c = phone(downloads)
+        val content: @androidx.compose.runtime.Composable () -> Unit = {
+            CompositionLocalProvider(
+                LocalAppContainer provides c,
+                LocalSignInLauncher provides NoSignIn,
+                LocalShellTabs provides remember { ShellTabs() },
+                LocalAutoCloseGuard provides remember { AutoCloseGuard() },
+            ) {
+                ChinoTheme {
+                    Box(Modifier.then(room?.let { Modifier.requiredSize(it) } ?: Modifier)) {
+                        Navigator(MainShellScreen(startSection = start)) {
+                            nav = it
+                            CurrentScreen()
+                        }
+                    }
+                }
+            }
+        }
+        if (restoration != null) restoration.setContent(content) else compose.setContent(content)
+        compose.waitUntil(10_000) { compose.onAllNodes(avatar).fetchSemanticsNodes().isNotEmpty() || shows(DOWNLOADS_TITLE) }
+        return c
+    }
+
+    /** The phone, with the server and Anna's account open on it; keeping
+     *  downloads where [downloads]. */
+    private fun phone(downloads: Boolean = true): AppContainer {
         runBlocking {
             PlatformServerConfigStoreFactory(app).create().save(
                 ServerConfig(baseUrl = web.url("/api/").toString(), issuer = web.url("/auth").toString(), clientId = "chino"),
@@ -154,26 +182,13 @@ class PhoneTabsDrawnTest {
                 setActive = true,
             )
         }
-        compose.setContent {
-            CompositionLocalProvider(
-                LocalAppContainer provides c,
-                LocalSignInLauncher provides NoSignIn,
-                LocalShellTabs provides remember { ShellTabs() },
-                LocalAutoCloseGuard provides remember { AutoCloseGuard() },
-            ) {
-                ChinoTheme {
-                    Box(Modifier.then(room?.let { Modifier.requiredSize(it) } ?: Modifier)) {
-                        Navigator(MainShellScreen(startSection = start)) {
-                            nav = it
-                            CurrentScreen()
-                        }
-                    }
-                }
-            }
-        }
-        compose.waitUntil(10_000) { compose.onAllNodes(avatar).fetchSemanticsNodes().isNotEmpty() || shows(DOWNLOADS_TITLE) }
         return c
     }
+
+    /** How many texts on the screen are [name], whatever their case: the
+     *  bar's name and a heading over the page alike. */
+    private fun named(name: String): Int =
+        compose.onAllNodes(hasText(name, ignoreCase = true), useUnmergedTree = true).fetchSemanticsNodes().size
 
     private fun connected() {
         val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
@@ -389,11 +404,13 @@ class PhoneTabsDrawnTest {
         settingsFromTheMenu()
         compose.onNode(settingsName).assertExists()
 
-        // Sideways: the rail, its gear current, and the bar as before.
+        // Sideways: the rail, its gear current, and the back arrow and the
+        // name kept, in the slimmer bar (2.4.2, 2.4.3).
         room = DpSize(780.dp, 360.dp)
         compose.waitForIdle()
         compose.onNode(isTab and hasContentDescription(Section.Settings.label)).assertIsSelected()
-        compose.onAllNodes(settingsName).assertCountEquals(0)
+        compose.onNode(settingsName).assertExists()
+        compose.onNode(backArrow).assertExists()
         assertTrue(shows("Auto-play next episode"), "settings' page")
 
         // Upright again: settings as it was, and back to movies.
@@ -517,16 +534,192 @@ class PhoneTabsDrawnTest {
     }
 
     @Test
+    fun change13_C3_theDownloadsUnderTheBackBarHaveTheirNameOnceInTheBar() {
+        shell(downloads = true)
+        fromTheMenu("downloads")
+        compose.waitUntil(5_000) { downloadsBar() }
+        assertEquals(1, named(DOWNLOADS_TITLE), "the name once, in the bar")
+    }
+
+    @Test
+    fun change2_C3_settingsUnderTheBackBarHasItsNameOnceInTheBar() {
+        shell()
+        settingsFromTheMenu()
+        compose.onNode(settingsName).assertExists()
+        assertEquals(1, named(SETTINGS_TITLE), "the name once, in the bar")
+    }
+
+    @Test
+    @Config(qualifiers = "w780dp-h360dp-land-xhdpi")
+    fun change13_C3_sidewaysTheMenusDownloadsHaveTheBackArrowAndTheirNameAndBackGoesWhereTheyWereOpened() {
+        shell(downloads = true)
+        tab(Section.Movies.label).performScrollTo().performClick()
+        compose.waitForIdle()
+        fromTheMenu("downloads")
+
+        // The slimmer bar beside the rail, with the back arrow and the name
+        // once; the rail stays, none of it current (13.4.2, figure 13.6).
+        compose.waitUntil(5_000) { downloadsBar() }
+        assertEquals(1, named(DOWNLOADS_TITLE))
+        assertEquals(setOf("Home", "Movies", "Shows", "Watchlist", "Zap", "Settings"), tabs().toSet())
+        assertEquals(0, currentTabs())
+        val bar = compose.onNode(backArrow).fetchSemanticsNode().boundsInRoot
+        assertTrue(bar.height <= 48 * 2 + 1, "the slimmer bar ${bar.height}")
+
+        back()
+
+        assertTrue(!compose.activity.isFinishing, "the app stays")
+        tab(Section.Movies.label).assertIsSelected()
+        compose.onAllNodes(backArrow).assertCountEquals(0)
+    }
+
+    @Test
+    @Config(qualifiers = "w780dp-h360dp-land-xhdpi")
+    fun change13_C3_sidewaysSettingsBackGoesWhereItWasOpened() {
+        shell()
+        tab(Section.Watchlist.label).performScrollTo().performClick()
+        compose.waitForIdle()
+        tab(Section.Watchlist.label).assertIsSelected()
+        settingsFromTheMenu()
+        compose.onNode(settingsName).assertExists()
+
+        back()
+
+        assertTrue(!compose.activity.isFinishing, "the app stays")
+        tab(Section.Watchlist.label).assertIsSelected()
+    }
+
+    @Test
+    @Config(qualifiers = "w780dp-h360dp-land-xhdpi")
+    fun change13_C3_startedSidewaysWithoutTheServerTheBackArrowLeadsHome() {
+        down = true
+        val c = shell(downloads = true, start = Section.Downloads)
+        c.serverReach.report(answered = false)
+        compose.waitUntil(10_000) { downloadsBar() && "Zap" !in tabs() }
+
+        compose.onNode(backArrow).performClick()
+        compose.waitForIdle()
+
+        tab(Section.Home.label).assertIsSelected()
+        assertTrue("Zap" !in tabs(), "the rail ${tabs()}")
+    }
+
+    @Test
     @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
-    fun change2_C3_whereTheRailIsItHasTheSameFiveViewsAndTheMenuTheDownloads() {
+    fun change2_C3_onATabletTheMenusDownloadsKeepTheBarAndBackGoesWhereTheyWereOpened() {
         shell(downloads = true)
         assertEquals(listOf("Home", "Movies", "Shows", "Watchlist", "Zap", "Settings"), tabs())
+        tab(Section.Series.label).performClick()
+        compose.waitForIdle()
 
         fromTheMenu("downloads")
         compose.waitUntil(5_000) { shows(cloud.nalet.chino.mobile.data.downloads.EMPTY_SENTENCE) }
-        // Beside the rail, the bar stays over the downloads, and no item of
-        // the rail is current.
+        // The computer's frame: the bar stays over them, no back arrow, no
+        // item of the rail current, and their name once, over the list.
         compose.onAllNodes(avatar).assertCountEquals(1)
+        compose.onAllNodes(backArrow).assertCountEquals(0)
         assertEquals(0, currentTabs(), "no item is current")
+        assertEquals(1, named(DOWNLOADS_TITLE))
+
+        back()
+
+        assertTrue(!compose.activity.isFinishing, "the app stays")
+        tab(Section.Series.label).assertIsSelected()
+        assertTrue(!shows(cloud.nalet.chino.mobile.data.downloads.EMPTY_SENTENCE), "the downloads have gone")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun change2_C3_settingsOpenedFromTheDownloadsGoesBackToThemAndTheyToTheView() {
+        val restoration = StateRestorationTester(compose)
+        shell(downloads = true, restoration = restoration)
+        tab(Section.Movies.label).performClick()
+        compose.waitForIdle()
+        fromTheMenu("downloads")
+        compose.waitUntil(5_000) { shows(cloud.nalet.chino.mobile.data.downloads.EMPTY_SENTENCE) }
+        fromTheMenu("settings")
+        compose.waitUntil(5_000) { shows("Auto-play next episode") }
+
+        // Kept as the activity is made again, after the process was ended.
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitUntil(5_000) { shows("Auto-play next episode") }
+
+        back()
+        compose.waitUntil(5_000) { shows(cloud.nalet.chino.mobile.data.downloads.EMPTY_SENTENCE) }
+        assertTrue(!shows("Auto-play next episode"), "settings has gone")
+
+        back()
+        tab(Section.Movies.label).assertIsSelected()
+        assertTrue(!compose.activity.isFinishing, "the app stays")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun change2_C3_theDownloadsOpenedFromSettingsGoBackToSettingsAndSettingsToTheView() {
+        shell(downloads = true)
+        tab(Section.Watchlist.label).performClick()
+        compose.waitForIdle()
+        fromTheMenu("settings")
+        compose.waitUntil(5_000) { shows("Auto-play next episode") }
+        fromTheMenu("downloads")
+        compose.waitUntil(5_000) { shows(cloud.nalet.chino.mobile.data.downloads.EMPTY_SENTENCE) }
+
+        back()
+        compose.waitUntil(5_000) { shows("Auto-play next episode") }
+        compose.onNode(isTab and hasContentDescription(Section.Settings.label)).assertIsSelected()
+
+        back()
+        tab(Section.Watchlist.label).assertIsSelected()
+        assertTrue(!compose.activity.isFinishing, "the app stays")
+    }
+
+    @Test
+    @Config(qualifiers = "w780dp-h780dp-xhdpi")
+    fun change2_C3_settingsOverTheDownloadsTurnedBothWaysStillGoesBackThroughThem() {
+        // Upright, the downloads from the menu; sideways, settings from the
+        // rail's gear over them; upright again, back twice.
+        room = DpSize(360.dp, 780.dp)
+        shell(downloads = true)
+        tab("movies").performClick()
+        compose.waitForIdle()
+        fromTheMenu("downloads")
+        compose.waitUntil(5_000) { downloadsBar() }
+        room = DpSize(780.dp, 360.dp)
+        compose.waitForIdle()
+        compose.onNode(isTab and hasContentDescription(Section.Settings.label)).performClick()
+        compose.waitForIdle()
+        compose.onNode(settingsName).assertExists()
+        room = DpSize(360.dp, 780.dp)
+        compose.waitForIdle()
+
+        back()
+        compose.waitUntil(5_000) { downloadsBar() }
+        back()
+        tab("movies").assertIsSelected()
+        assertTrue(!compose.activity.isFinishing, "the app stays")
+    }
+
+    @Test
+    fun change13_C3_theAppStartedWithoutTheServerOpensOnTheDownloadsWithoutZap() {
+        // Through the app's own start: one account on the phone, which
+        // keeps downloads, and a server that doesn't answer.
+        coil3.SingletonImageLoader.reset()
+        down = true
+        connected()
+        val c = phone()
+        try {
+            compose.setContent { cloud.nalet.chino.mobile.App(container = c, signInLauncher = NoSignIn) }
+            compose.waitUntil(20_000) { downloadsBar() }
+            assertEquals(listOf("home", "movies", "shows", "watchlist"), tabs())
+            assertTrue(shows(cloud.nalet.chino.mobile.data.downloads.UNREACHABLE_BANNER_NOTHING), "the banner")
+            assertEquals(1, named(DOWNLOADS_TITLE))
+
+            compose.onNode(backArrow).performClick()
+            compose.waitForIdle()
+            tab("home").assertIsSelected()
+            assertTrue("zap" !in tabs(), "the tabs ${tabs()}")
+        } finally {
+            c.close()
+        }
     }
 }

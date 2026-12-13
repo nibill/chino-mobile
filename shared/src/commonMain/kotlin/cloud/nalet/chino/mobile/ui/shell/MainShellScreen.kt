@@ -191,24 +191,30 @@ class MainShellScreen(
         // Saveable, as the tab is: back from a title opened from the
         // results, the search is as it was.
         var searchQuery by rememberSaveable { mutableStateOf("") }
-        // Where settings and the downloads go back to: the view they were
-        // opened from (2.C3).
+        // Where settings and the downloads go back to: the screen they were
+        // opened from (2.C3, 13.4), and where that one goes back to in turn
+        // when it is the other of the two.
         var returnTo by rememberSaveable { mutableStateOf(Section.Home) }
+        var under by rememberSaveable { mutableStateOf<Section?>(null) }
         // The field opened with the search icon on a phone (2.C3).
         var searching by rememberSaveable { mutableStateOf(false) }
         // A tap on a tab, a tap on × and typing, by the one rule (shellStep,
         // change 9.C11): a tab closes the search and the keyboard, × empties
         // the field and gives it the focus and the keyboard.
-        val view = ShellView(section, searchQuery, returnTo, searching)
+        val view = ShellView(section, searchQuery, returnTo, under, searching)
         val focus = LocalFocusManager.current
         val keyboard = LocalSoftwareKeyboardController.current
         val searchFocus = remember { FocusRequester() }
         val searchIconFocus = remember { FocusRequester() }
         val onInput: (ShellInput) -> Unit = { input ->
-            val step = shellStep(ShellView(section, searchQuery, returnTo, searching), input)
+            // Zap is offered while the server can be reached (10.C21): back
+            // doesn't offer it anew without it.
+            val zapOffered = container.serverReach.state.value != cloud.nalet.chino.mobile.data.downloads.Reach.Unreachable
+            val step = shellStep(ShellView(section, searchQuery, returnTo, under, searching), input, zapOffered)
             section = step.view.section
             searchQuery = step.view.query
             returnTo = step.view.returnTo
+            under = step.view.under
             searching = step.view.searching
             when (step.keyboard) {
                 Keyboard.Closes -> {
@@ -247,6 +253,9 @@ class MainShellScreen(
         val tabStates = rememberSaveableStateHolder()
         BoxWithConstraints(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             val isWide = maxWidth >= 600.dp
+            // A phone held sideways: wide, but its short side a phone's. A
+            // tablet's short side is 600 dp or more (the computer's frame).
+            val phoneSideways = isWide && minOf(maxWidth, maxHeight) < 600.dp
             // #150: lets a Home rail's "See all" tile switch the active
             // section (same path the bottom-nav / side-rail use).
             val onNavigateToSection: (String) -> Unit = { target ->
@@ -256,21 +265,26 @@ class MainShellScreen(
                     else -> section = Section.Home
                 }
             }
-            // Settings and the downloads on a phone held upright: a screen in
-            // the frame, with a back arrow and its name in place of the bar,
-            // the tabs staying with none of them current (2.C3). The back
-            // arrow and the phone's Back go back to where it was opened.
-            // Where the rail is, settings stays the gear at its foot, and the
-            // downloads a view with the bar over it.
+            // Settings and the downloads on a phone: a screen in the frame,
+            // with a back arrow and its name in place of the bar, the tabs
+            // staying with none of them current (2.C3, 13.4); held sideways,
+            // in the slimmer bar beside the rail (2.4.2, 13.4.2). The back
+            // arrow goes back to where it was opened. On a tablet the bar
+            // stays over them, settings is the rail's gear, and no back arrow
+            // shows.
+            val openedFromAView = view.section in OPENED_FROM_A_VIEW && !view.showsResults
             val backBarTitle = when (view.section) {
                 Section.Settings -> SETTINGS_TITLE
                 Section.Downloads -> DOWNLOADS_TITLE
                 else -> null
-            }?.takeIf { !isWide && !view.showsResults }
+            }?.takeIf { openedFromAView && (!isWide || phoneSideways) }
             // The field open across a phone's bar: its back arrow and the
             // phone's Back close it (2.C3, figure 9.6).
             val fieldOpen = !isWide && view.fieldOpen
-            SystemBackHandler(enabled = backBarTitle != null || fieldOpen) { onInput(ShellInput.Back) }
+            // The device's Back on settings or the downloads goes back to
+            // where they were opened, at every width: it never leaves the app
+            // from there.
+            SystemBackHandler(enabled = openedFromAView || fieldOpen) { onInput(ShellInput.Back) }
             ShellLayout(
                 isWide = isWide,
                 currentTab = view.currentTab,
@@ -282,6 +296,7 @@ class MainShellScreen(
                 onSettings = { onInput(ShellInput.Tab(Section.Settings)) },
                 onDownloads = { onInput(ShellInput.Tab(Section.Downloads)) },
                 backBar = backBarTitle?.let { it to { onInput(ShellInput.Back) } },
+                slimBar = phoneSideways,
                 fieldOpen = fieldOpen,
                 // The field's state as it is at the moment it is asked: in the
                 // press that opens or closes it, before the bar is drawn again.
@@ -291,7 +306,7 @@ class MainShellScreen(
                 onHome = { onInput(ShellInput.Tab(Section.Home)) },
                 searchIconFocus = searchIconFocus,
             ) {
-                SectionContent(this@MainShellScreen, view, tabStates, container, onNavigateToSection)
+                SectionContent(this@MainShellScreen, view, tabStates, container, onNavigateToSection, titled = backBarTitle == null, overTheTabs = !isWide)
             }
         }
     }
@@ -307,6 +322,12 @@ private fun SectionContent(
     tabStates: SaveableStateHolder,
     container: cloud.nalet.chino.mobile.data.AppContainer,
     onNavigateToSection: (String) -> Unit,
+    /** Settings and the downloads show their name over their page: false
+     *  where the back bar has it (13.4.1). */
+    titled: Boolean,
+    /** The page sits over the tabs, which keep clear of the system's
+     *  navigation bar themselves. */
+    overTheTabs: Boolean,
 ) {
     val nav = LocalNavigator.currentOrThrow
     val onItemSelected: (String) -> Unit = { id -> nav.push(DetailScreen(id)) }
@@ -338,7 +359,9 @@ private fun SectionContent(
         // Zap in the frame, under the bar and over the tabs or beside the
         // rail (10.C1); not kept as the others are: it starts a new session
         // each time it shows.
-        Section.Zap -> ZapSection()
+        // Its foot keeps clear of the system's navigation bar, as it did
+        // over the frame; over the tabs, they already do.
+        Section.Zap -> Box(if (overTheTabs) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier) { ZapSection() }
         Section.Movies -> tabStates.SaveableStateProvider(Section.Movies.name) {
             cloud.nalet.chino.mobile.ui.browse.BrowseSection(
                 container = container,
@@ -364,10 +387,10 @@ private fun SectionContent(
             cloud.nalet.chino.mobile.ui.watchlist.WatchlistSection()
         }
         Section.Settings -> tabStates.SaveableStateProvider(Section.Settings.name) {
-            SettingsSection()
+            SettingsSection(titled = titled)
         }
         Section.Downloads -> tabStates.SaveableStateProvider(Section.Downloads.name) {
-            cloud.nalet.chino.mobile.ui.downloads.DownloadsSection(onPlay = onPlay)
+            cloud.nalet.chino.mobile.ui.downloads.DownloadsSection(onPlay = onPlay, titled = titled)
         }
     }
 }
@@ -378,10 +401,9 @@ private fun SectionContent(
  *  phone's tabs give it, lowercase (2.C3, section 2.8): neither is drawn
  *  in the nav. */
 enum class Section(val label: String, val icon: ImageVector, val said: String) {
-    // Order MUST match chino-web's nav (ChinoSidebar / ChinoMobileNav) and the
-    // TV side-rail: Home, Movies, Shows, Watchlist, Zap, Settings. The nav
-    // iterates Section.entries, so this declaration order IS the on-screen
-    // order.
+    // The views of the frame, then the two screens opened from the avatar's
+    // menu. The tabs' order is [shellTabs]'s, as chino-web's nav and the
+    // TV's rail: Home, Movies, Shows, Watchlist, Zap.
     Home("Home", Lucide.House, "home"),
     Movies("Movies", Lucide.Film, "movies"),
     // The word its screen uses (docs/chino words: one word for one thing):
@@ -455,6 +477,8 @@ private fun ShellLayout(
     /** Settings or the downloads show as a screen in the frame: its bar's
      *  name and its back arrow. */
     backBar: Pair<String, () -> Unit>?,
+    /** The back bar is a phone's held sideways: slimmer (2.4.2). */
+    slimBar: Boolean,
     /** A phone's field is open across its bar. */
     fieldOpen: Boolean,
     fieldOpenNow: () -> Boolean,
@@ -473,7 +497,7 @@ private fun ShellLayout(
         onChange = onChange,
         topBar = {
             when {
-                backBar != null -> BackBar(title = backBar.first, onBack = backBar.second)
+                backBar != null -> BackBar(title = backBar.first, onBack = backBar.second, slim = slimBar)
                 isWide -> TopBar(
                     searchQuery = searchQuery,
                     onSearchChange = onSearchChange,
@@ -523,14 +547,7 @@ internal fun FrameLayout(
         if (isWide) SideRail(active = currentTab, onChange = onChange)
         Column(modifier = Modifier.fillMaxHeight().weight(1f)) {
             topBar()
-            // Over the tabs, the system's navigation bar is theirs: what the
-            // content keeps clear of it - zap's foot - stays on the tabs.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .then(if (isWide) Modifier else Modifier.consumeWindowInsets(WindowInsets.navigationBars)),
-            ) { content() }
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) { content() }
             // The bar while casting: above the bottom navigation, never over
             // it; wide, at the foot of the content.
             CastBar(padNavigationBar = isWide)
@@ -777,6 +794,9 @@ internal const val BACK = "back"
 /** A phone's bar and its tabs, each with its 1 dp rule (figure 2.8). */
 internal val PHONE_BAR = 56.dp
 
+/** The bar of a phone held sideways, slimmer (2.4.2, figure 2.10). */
+internal val PHONE_BAR_SIDEWAYS = 48.dp
+
 /** What a finger touches in them, at least (section 2.4.1). */
 internal val TOUCH = 48.dp
 
@@ -989,13 +1009,13 @@ private fun DsChevron(modifier: Modifier = Modifier) {
  * reader.
  */
 @Composable
-private fun BackBar(title: String, onBack: () -> Unit) {
+private fun BackBar(title: String, onBack: () -> Unit, slim: Boolean = false) {
     Column(modifier = Modifier.fillMaxWidth().background(ChinoBg2)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .heightIn(min = PHONE_BAR - 1.dp)
+                .heightIn(min = (if (slim) PHONE_BAR_SIDEWAYS else PHONE_BAR) - 1.dp)
                 .padding(start = 2.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),

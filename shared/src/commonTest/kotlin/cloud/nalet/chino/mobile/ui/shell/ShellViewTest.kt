@@ -181,12 +181,49 @@ class ShellViewTest {
     }
 
     @Test
-    fun change2_C3_settingsAndTheDownloadsOpenedFromEachOtherGoBackToTheViewUnderThem() {
+    fun change2_C3_settingsOpenedFromTheDownloadsGoesBackToThemAndTheyToTheView() {
+        val downloads = shellStep(ShellView(Section.Movies, query = ""), ShellInput.Tab(Section.Downloads)).view
+        val settings = shellStep(downloads, ShellInput.Tab(Section.Settings)).view
+        assertEquals(Section.Settings, settings.section)
+
+        val first = shellStep(settings, ShellInput.Back).view
+        assertEquals(Section.Downloads, first.section)
+        val second = shellStep(first, ShellInput.Back).view
+        assertEquals(Section.Movies, second.section)
+    }
+
+    @Test
+    fun change2_C3_theDownloadsOpenedFromSettingsGoBackToSettingsAndSettingsToTheView() {
+        val settings = shellStep(ShellView(Section.Watchlist, query = ""), ShellInput.Tab(Section.Settings)).view
+        val downloads = shellStep(settings, ShellInput.Tab(Section.Downloads)).view
+
+        val first = shellStep(downloads, ShellInput.Back).view
+        assertEquals(Section.Settings, first.section)
+        val second = shellStep(first, ShellInput.Back).view
+        assertEquals(Section.Watchlist, second.section)
+    }
+
+    @Test
+    fun change2_C3_theScreenUnderOpenedAgainIsAsBack() {
         val settings = shellStep(ShellView(Section.Movies, query = ""), ShellInput.Tab(Section.Settings)).view
         val downloads = shellStep(settings, ShellInput.Tab(Section.Downloads)).view
-        assertEquals(Section.Movies, shellStep(downloads, ShellInput.Back).view.section)
-        val settingsAgain = shellStep(downloads, ShellInput.Tab(Section.Settings)).view
-        assertEquals(Section.Movies, shellStep(settingsAgain, ShellInput.Back).view.section)
+        // Settings from the menu over the downloads opened from settings:
+        // settings as it was, and back from it to movies.
+        val again = shellStep(downloads, ShellInput.Tab(Section.Settings)).view
+        assertEquals(Section.Settings, again.section)
+        assertEquals(Section.Movies, shellStep(again, ShellInput.Back).view.section)
+    }
+
+    @Test
+    fun change10_C21_backToZapWithoutTheServerGoesHome() {
+        val downloads = shellStep(ShellView(Section.Zap, query = ""), ShellInput.Tab(Section.Downloads)).view
+        assertEquals(Section.Home, shellStep(downloads, ShellInput.Back, zapOffered = false).view.section)
+        assertEquals(Section.Zap, shellStep(downloads, ShellInput.Back, zapOffered = true).view.section)
+        // Through settings over them, too.
+        val settings = shellStep(downloads, ShellInput.Tab(Section.Settings)).view
+        val first = shellStep(settings, ShellInput.Back, zapOffered = false).view
+        assertEquals(Section.Downloads, first.section)
+        assertEquals(Section.Home, shellStep(first, ShellInput.Back, zapOffered = false).view.section)
     }
 
     @Test

@@ -36,6 +36,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import com.composables.icons.lucide.ChevronDown
@@ -91,7 +92,11 @@ import kotlinx.coroutines.launch
  * users don't lose home context to reach it.
  */
 @Composable
-fun SettingsSection() {
+fun SettingsSection(
+    /** Its name over the page, as the web's h1: false where the phone's
+     *  back bar has it (16.3.2, 13.4.1). */
+    titled: Boolean = true,
+) {
     val container = LocalAppContainer.current
     val nav = LocalNavigator.currentOrThrow
     val scope = rememberCoroutineScope()
@@ -159,15 +164,18 @@ fun SettingsSection() {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // The web's h1, in the heading face.
-            Text(
-                text = "Settings",
-                color = Color.White,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                style = ChinoHeading,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
+            // The web's h1, in the heading face; on a phone the back bar has
+            // the name in its place.
+            if (titled) {
+                Text(
+                    text = "Settings",
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    style = ChinoHeading,
+                    modifier = Modifier.padding(bottom = 8.dp).semantics { heading() },
+                )
+            }
             SectionHeading("Account")
             // Profile entry — name/email + watch history, as "account" in the avatar's menu.
             ActionRow(
