@@ -30,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,6 +72,13 @@ class StartOverWhenAccountDeletedTest {
 
     private lateinit var navigator: Navigator
 
+    /** Every app the test made: closed after it, so that none of their work
+     *  runs on into the next test. */
+    private val made = mutableListOf<AppContainer>()
+
+    @After
+    fun closeTheApps() = made.forEach { it.close() }
+
     private fun account(id: String) =
         Account(id = id, displayName = id, email = "", accessToken = "tok-$id", refreshToken = null, expiresAtEpochMillis = Long.MAX_VALUE, lastUsedAt = 0)
 
@@ -86,7 +94,7 @@ class StartOverWhenAccountDeletedTest {
             settingsStoreFactory = PlatformSettingsStoreFactory(app),
             serverConfigStoreFactory = PlatformServerConfigStoreFactory(app),
             deviceStaticContext = emptyMap(),
-        )
+        ).also { made += it }
         runBlocking {
             c.accountStore.snapshotBlocking().accounts.forEach { c.accountStore.remove(it.id) }
             ids.reversed().forEach { c.accountStore.addOrUpdate(account(it)) }

@@ -50,8 +50,13 @@ class LockAndCapLearnedTest {
         start()
     }
 
+    /** Every app the test made: closed after it, so that none of their work
+     *  runs on into the next test. */
+    private val made = mutableListOf<AppContainer>()
+
     @After
     fun tearDown() {
+        made.forEach { it.close() }
         web.shutdown()
     }
 
@@ -76,7 +81,7 @@ class LockAndCapLearnedTest {
             settingsStoreFactory = PlatformSettingsStoreFactory(app),
             serverConfigStoreFactory = PlatformServerConfigStoreFactory(app),
             deviceStaticContext = emptyMap(),
-        )
+        ).also { made += it }
         runBlocking {
             c.accountStore.snapshotBlocking().accounts.forEach { c.accountStore.remove(it.id) }
             c.accountStore.addOrUpdate(account("alex"))

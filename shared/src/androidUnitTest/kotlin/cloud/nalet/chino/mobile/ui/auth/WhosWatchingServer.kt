@@ -113,7 +113,16 @@ class WhosWatchingServer {
         start()
     }
 
-    fun shutdown() = web.shutdown()
+    /** Every phone's app this server's test made ([phone], [again]). */
+    private val made = CopyOnWriteArrayList<AppContainer>()
+
+    /** The server stopped, and every app the test made closed with it: none
+     *  of their work runs on into the next test, over the storage the tests
+     *  share. */
+    fun shutdown() {
+        made.forEach { it.close() }
+        web.shutdown()
+    }
 
     /** A phone connected to this server with [ids] on it, the most recent
      *  first, [open] the active one where given. */
@@ -144,7 +153,7 @@ class WhosWatchingServer {
             serverConfigStoreFactory = PlatformServerConfigStoreFactory(app),
             deviceStaticContext = emptyMap(),
             downloadsPlatform = if (downloads) cloud.nalet.chino.mobile.downloads.AndroidDownloadsPlatform(app) else null,
-        )
+        ).also { made += it }
 
     companion object {
         fun json(body: String, status: Int = 200): MockResponse =
