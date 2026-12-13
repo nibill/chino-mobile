@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -315,11 +316,32 @@ class EnterCodeDrawnTest {
         whosWatching(c)
 
         waitFor(NEEDS_THE_SERVER)
+        // Mia tapped: the server is asked again, and without it nothing
+        // opens - no code is asked either - and Mia stays dimmed.
+        compose.onNode(hasText("Mia") and hasClickAction()).performClick()
+        waitMovingTheClock { compose.onAllNodes(hasText("Mia") and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        assertFalse(shown(ENTER_CODE_TITLE))
+        assertTrue(shown(NEEDS_THE_SERVER))
+        assertEquals("alex", c.open())
+    }
+
+    @Test
+    fun change3_C16_aCodeTheServerDoesntAnswerInTimeIsNoAnswer() {
+        val c = server.phone(app, "alex", "mia")
+        // The answer comes a byte at a time: never within the limit.
+        server.check = { _, _ ->
+            WhosWatchingServer.json("""{"error":"wrong_code","triesLeft":4,"detail":"${" ".repeat(200)}"}""", 403).throttleBody(1, 5, TimeUnit.SECONDS)
+        }
+        whosWatching(c)
         chooseMia()
         type("4826")
         unlock()
-        waitFor(CODE_UNREACHABLE)
+
+        waitMovingTheClock { shown(CODE_UNREACHABLE) }
         assertEquals("alex", c.open())
+        // No answer: the code stays in the field for try again, a dot for
+        // each digit.
+        assertEquals("\u2022".repeat(4), compose.onNode(hasSetTextAction() and inDialog).fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
     }
 
     @Test

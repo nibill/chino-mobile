@@ -246,9 +246,12 @@ class AccountPickerScreen(
                                     // opens until the server takes it.
                                     when (val opening = openAccount(container, account.id, OpenedBy.Pick)) {
                                         Opening.Opened -> opened(account.id)
+                                        // Without the server it can't be
+                                        // chosen: dimmed, and nothing opens,
+                                        // no dialog either.
                                         is Opening.CodeAsked -> {
                                             needsServer[account.id] = !opening.reachable
-                                            asking = account.id
+                                            if (opening.reachable) asking = account.id
                                         }
                                         // It signs in again, asked for its
                                         // password; nothing opens meanwhile.

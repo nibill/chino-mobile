@@ -33,8 +33,9 @@ sealed interface Opening {
 
     /** It has a code - or, while the server can't be reached, may have one -
      *  and nothing opened: the dialog asks for it ([unlockAccount]).
-     *  [reachable] false: the server didn't answer, and who's watching dims
-     *  the account, "needs the server". */
+     *  [reachable] false: the server didn't answer; who's watching dims the
+     *  account, "needs the server", and asks nothing: it can't be chosen
+     *  without the server. */
     data class CodeAsked(val reachable: Boolean) : Opening
 
     /** Its sign-in is refused (chapter 17, 17.C11): it signs in again;

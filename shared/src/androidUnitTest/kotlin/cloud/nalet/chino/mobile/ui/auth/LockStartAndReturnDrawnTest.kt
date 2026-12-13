@@ -28,6 +28,7 @@ import cloud.nalet.chino.mobile.data.downloads.Reach
 import cloud.nalet.chino.mobile.ui.player.AutoCloseGuard
 import cloud.nalet.chino.mobile.ui.player.LocalAutoCloseGuard
 import cloud.nalet.chino.mobile.ui.player.PlayerScreen
+import cloud.nalet.chino.mobile.ui.player.PlayingIsNotAway
 import cloud.nalet.chino.mobile.ui.theme.ChinoTheme
 import cloud.nalet.chino.mobile.data.AppContainer
 import cloud.nalet.chino.mobile.data.auth.SignInLauncher
@@ -102,14 +103,38 @@ class LockStartAndReturnDrawnTest {
     /** The app as each process draws it: a new one draws it anew. */
     private var process by mutableStateOf<AppContainer?>(null)
 
+    /** Drawn beside the app: the player's part of it, say. */
+    private var beside by mutableStateOf<(@androidx.compose.runtime.Composable () -> Unit)?>(null)
+
     private var now = 1_000_000L
+
+    /** A player of the platform's kind, playing a title until it is told
+     *  otherwise ([playing]). */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private class TitlePlayer : androidx.media3.common.SimpleBasePlayer(android.os.Looper.getMainLooper()) {
+        var playing = true
+            set(value) {
+                field = value
+                invalidateState()
+            }
+
+        override fun getState(): State = State.Builder()
+            .setAvailableCommands(androidx.media3.common.Player.Commands.Builder().add(androidx.media3.common.Player.COMMAND_PLAY_PAUSE).build())
+            .setPlaylist(listOf(MediaItemData.Builder("title").build()))
+            .setPlaybackState(androidx.media3.common.Player.STATE_READY)
+            .setPlayWhenReady(playing, androidx.media3.common.Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            .build()
+    }
 
     private fun start(c: AppContainer) {
         processes += c
         c.lockClock = { now }
         if (process == null) {
             process = c
-            compose.setContent { process?.let { key(it) { App(container = it, signInLauncher = signIn) } } }
+            compose.setContent {
+                process?.let { key(it) { App(container = it, signInLauncher = signIn) } }
+                beside?.invoke()
+            }
         } else {
             process = c
         }
@@ -256,10 +281,42 @@ class LockStartAndReturnDrawnTest {
         start(c)
         openAlex()
 
+        // The player's part that keeps the app here while a title plays.
+        val player = TitlePlayer()
+        beside = { CompositionLocalProvider(LocalAppContainer provides c) { PlayingIsNotAway(player) } }
+        compose.waitForIdle()
+
         // Twenty minutes away, a title playing in picture in picture until
         // ten minutes before the return.
-        away(20 * 60_000L) { c.awayClock.playing() }
+        away(20 * 60_000L) {
+            compose.mainClock.advanceTimeBy(2_000)
+            player.playing = false
+            compose.mainClock.advanceTimeBy(2_000)
+        }
         assertEquals(PLAYING_IS_NOT_AWAY, !onWhosWatching())
+    }
+
+    @Test
+    fun change3_C16_aProcessTheSystemBringsBackOpensOnWhosWatchingAWindowMadeAnewNot() {
+        val restoration = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        var current = phone().also { processes += it }
+        restoration.setContent { App(container = current, signInLauncher = signIn) }
+        openAlex()
+        val shell = hasContentDescription(", user menu", substring = true)
+        waitMovingTheClock { compose.onAllNodes(shell).fetchSemanticsNodes().isNotEmpty() }
+
+        // The window made anew in the same process - the phone turned, say:
+        // the account's screens stay.
+        restoration.emulateSavedInstanceStateRestore()
+        waitMovingTheClock { compose.onAllNodes(shell).fetchSemanticsNodes().isNotEmpty() }
+        assertFalse(onWhosWatching())
+
+        // The process ended by the system and brought back with what it
+        // saved: a new process, which opens on who's watching.
+        current = server.again(app).also { processes += it }
+        restoration.emulateSavedInstanceStateRestore()
+        waitMovingTheClock { onWhosWatching() }
+        assertTrue(compose.onAllNodes(shell).fetchSemanticsNodes().isEmpty())
     }
 
     @Test

@@ -302,6 +302,13 @@ class AppContainer(
     @kotlin.concurrent.Volatile
     internal var answersAsOpenedWithoutItsCode: Long = 0L
 
+    /** This process, as no earlier one was: the app's graph is built once
+     *  in each (and anew after a change of server). Where the account lock
+     *  holds, the navigator's key is this process's own, so that the screens
+     *  a process the system ended saved are not brought back into a new one,
+     *  while a window made anew in the same process keeps them. */
+    internal val process: String by lazy { cloud.nalet.chino.mobile.data.auth.newInstallationId() }
+
     /** The account signed in now: the one a press made now is for. */
     internal fun accountNow(): String? = accountStore.snapshotBlocking().activeAccount?.id
 

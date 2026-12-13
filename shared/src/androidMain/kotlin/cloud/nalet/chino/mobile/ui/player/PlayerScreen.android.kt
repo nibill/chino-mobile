@@ -1739,14 +1739,7 @@ private fun PlaybackSurface(
             if (player.isPlaying) saveProgress(player)
         }
     }
-    // While a title plays - in picture in picture too - the app is not away
-    // (the account lock's 15 minutes, AwayClock).
-    LaunchedEffect(player) {
-        while (true) {
-            if (player.isPlaying) container.awayClock.playing()
-            delay(1_000)
-        }
-    }
+    PlayingIsNotAway(player)
 
     // Casting starts while this player plays (the Cast button in its top
     // bar): the TV continues where it is - playing or paused as it is, with
@@ -4350,4 +4343,18 @@ private fun segmentColor(kind: String): Color = when (kind.lowercase()) {
     "recap" -> Color(0xFF8B5CF6)
     "chapter" -> Color(0xFFFFFFFF)
     else -> Color(0xFFFFFFFF)
+}
+
+/** While [player] plays a title - in picture in picture too - the app is
+ *  not away: the account lock's 15 minutes count from the last second it
+ *  played ([cloud.nalet.chino.mobile.ui.auth.AwayClock]). */
+@Composable
+internal fun PlayingIsNotAway(player: Player) {
+    val container = LocalAppContainer.current
+    LaunchedEffect(player) {
+        while (true) {
+            if (player.isPlaying) container.awayClock.playing()
+            delay(1_000)
+        }
+    }
 }

@@ -307,6 +307,57 @@ class AccountLockDrawnTest {
     }
 
     @Test
+    fun change16_C21_aCodeTheServerSetWithoutAnAnswerInTimeIsSetOnThePhone() {
+        // The server sets the code, and its answer comes a byte at a time.
+        server.change = { _, _ ->
+            server.codes = mapOf("alex" to true)
+            WhosWatchingServer.json("""{"detail":"${" ".repeat(200)}"}""", 403).throttleBody(1, 5, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        val c = server.phone(app, "alex", "mia")
+        page(c)
+        waitFor(NO_CODE_SENTENCE)
+        tap(SET_A_CODE)
+        waitFor(NEW_CODE_AGAIN)
+        type(NEW_CODE, "4826")
+        type(NEW_CODE_AGAIN, "4826")
+        tap(SET_CODE, dialog = true)
+
+        // Past the limit the server is asked again what it keeps: a code.
+        compose.waitUntil(30_000) {
+            compose.mainClock.advanceTimeBy(250)
+            shown(A_CODE_SENTENCE)
+        }
+        assertFalse(shown("Couldn't set the code. Can't reach the server."))
+        assertEquals(true, c.kept("alex").lockSet)
+    }
+
+    @Test
+    fun change16_C21_noAnswerToSettingACodeNorAfterItLeavesTheAccountAsOneWithACode() {
+        // The answer comes a byte at a time, and then the server can't be
+        // reached at all.
+        server.change = { _, _ ->
+            server.me = { MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AFTER_REQUEST) }
+            WhosWatchingServer.json("""{"detail":"${" ".repeat(200)}"}""", 403).throttleBody(1, 5, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        val c = server.phone(app, "alex", "mia")
+        page(c)
+        waitFor(NO_CODE_SENTENCE)
+        tap(SET_A_CODE)
+        waitFor(NEW_CODE_AGAIN)
+        type(NEW_CODE, "4826")
+        type(NEW_CODE_AGAIN, "4826")
+        tap(SET_CODE, dialog = true)
+
+        compose.waitUntil(30_000) {
+            compose.mainClock.advanceTimeBy(250)
+            shown("Couldn't set the code. Can't reach the server.")
+        }
+        // Not "no code": the code may be set, and the account needs the
+        // server's word - without it, it can't be chosen on who's watching.
+        assertEquals(true, c.kept("alex").lockSet)
+    }
+
+    @Test
     fun change16_C21_whereTheServerKeepsNoCodesTheGroupIsNotShown() {
         // A chino-api older than the lock: /me says nothing of a code.
         server.me = { id -> WhosWatchingServer.json("""{"sub":"$id","name":"$id"}""") }

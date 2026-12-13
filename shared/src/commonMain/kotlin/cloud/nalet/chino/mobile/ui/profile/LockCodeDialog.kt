@@ -24,6 +24,8 @@ import cloud.nalet.chino.mobile.data.AppContainer
 import cloud.nalet.chino.mobile.data.api.LockAnswer
 import cloud.nalet.chino.mobile.data.api.NO_ANSWER_SENTENCE
 import cloud.nalet.chino.mobile.data.auth.Account
+import cloud.nalet.chino.mobile.data.auth.Learned
+import cloud.nalet.chino.mobile.data.auth.learnLockAndCap
 import cloud.nalet.chino.mobile.data.auth.LocalSignInLauncher
 import cloud.nalet.chino.mobile.data.auth.SignInLauncher
 import cloud.nalet.chino.mobile.data.auth.SignInResult
@@ -138,6 +140,30 @@ fun afterChange(kind: LockDialogKind, answer: LockAnswer): Changing? = when (ans
     )
     LockAnswer.NoCode, LockAnswer.Busy, LockAnswer.NoAnswer, LockAnswer.KeepsNoCodes -> Changing.Failed("${kind.failed} $NO_ANSWER_SENTENCE")
 }
+
+/**
+ * After a change of [accountId]'s code that got no answer - the server may
+ * have made it all the same - the server is asked once more what it keeps
+ * (`GET /api/v1/me`) before the dialog says anything. Where the account is
+ * now as [kind] leaves it, with a code after set a code, without one after
+ * remove code, it is done; else no answer, as before, with what the server
+ * said kept. Where that gets no answer either, the account is kept as one
+ * with a code until the server says otherwise: one that needs the server's
+ * word, dimmed on who's watching without it, and the lock holds.
+ */
+internal suspend fun askedAgainAfterNoAnswer(container: AppContainer, accountId: String, kind: LockDialogKind): LockAnswer =
+    when (val learned = container.learnLockAndCap(accountId)) {
+        is Learned.Answer -> when {
+            kind == LockDialogKind.Set && learned.lockAndCap.lockSet -> LockAnswer.Done
+            kind == LockDialogKind.Remove && !learned.lockAndCap.lockSet -> LockAnswer.Done
+            else -> LockAnswer.NoAnswer
+        }
+        else -> {
+            val kept = container.accountStore.snapshotBlocking().accounts.firstOrNull { it.id == accountId }
+            container.accountStore.keepLockAndCap(accountId, lockSet = true, capped = kept?.capped)
+            LockAnswer.NoAnswer
+        }
+    }
 
 /** What a sign-in for forgot code? came back as. */
 sealed interface SignedInAgain {
@@ -254,7 +280,9 @@ fun LockCodeDialog(
         val typedCurrent = current.takeIf { dialog.asksCurrent }
         changing = Changing.Sending
         scope.launch {
-            val answer = changeLockOf(container, account.id, code, typedCurrent)
+            val answer = changeLockOf(container, account.id, code, typedCurrent).let {
+                if (it == LockAnswer.NoAnswer) askedAgainAfterNoAnswer(container, account.id, dialog) else it
+            }
             if (answer == LockAnswer.KeepsNoCodes) {
                 clear()
                 onKeepsNoCodes()

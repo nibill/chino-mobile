@@ -30,7 +30,9 @@ data class Account(
     val lastUsedAt: Long,
     /** Whether the account has a code (the account lock), as the server
      *  last said it when asked as this account (`GET /api/v1/me`); null
-     *  while it was never asked. Kept for when the server can't be reached:
+     *  while it was never asked; true after a change of the code the server
+     *  answered neither to nor asked again, until it is asked. Kept for when
+     *  the server can't be reached:
      *  an account whose last answer said it has a code can't be chosen
      *  then (the specification, chino, section 3.5.5). Never the code. */
     @SerialName("lock_set") val lockSet: Boolean? = null,

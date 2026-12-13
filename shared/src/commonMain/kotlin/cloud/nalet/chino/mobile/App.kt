@@ -188,7 +188,7 @@ fun App(
                         // screens of an app the system ended - in an
                         // account, perhaps, its code given an hour ago - are
                         // not brought back.
-                        Navigator(initialScreen, key = navigatorKey(snapshot.lockHolds)) { navigator ->
+                        Navigator(initialScreen, key = navigatorKey(snapshot.lockHolds, container.process)) { navigator ->
                             // An account the server deleted: the app starts
                             // over, whichever screen is open.
                             StartOverWhenAccountDeleted(navigator)
@@ -254,10 +254,8 @@ private data class BootState(
 
 /** The navigator's key: where the account lock holds, one of this process's
  *  own, so that nothing saved by an earlier process is brought back. */
-private fun navigatorKey(lockHolds: Boolean): String = if (lockHolds) "navigator-$PROCESS" else "navigator"
+private fun navigatorKey(lockHolds: Boolean, process: String): String = if (lockHolds) "navigator-$process" else "navigator"
 
-/** This process, as no earlier one was. */
-private val PROCESS: String by lazy { cloud.nalet.chino.mobile.data.auth.newInstallationId() }
 
 @Composable
 private fun StatusBarAccent() {
