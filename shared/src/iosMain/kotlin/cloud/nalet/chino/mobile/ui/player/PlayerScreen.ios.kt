@@ -371,6 +371,10 @@ private fun IosPlaybackSurface(
     // countdown, the chrome).
     val ended = c.snapshot.ended
     LaunchedEffect(ended) { if (ended && state.mode.closesAtEnd) onEnded() }
+    // Played to its end: for the account lock, the title is over (TitleOver).
+    // AirPlay sends this same player's picture to the TV, so it is no other
+    // title, and nothing is told of it.
+    LaunchedEffect(ended) { if (ended) container.titleOver.ended() }
     // The first item, a quality switch, Try again.
     LaunchedEffect(c.loadKey) { c.load() }
     // The player's clock: 5 looks a second, on the main thread.

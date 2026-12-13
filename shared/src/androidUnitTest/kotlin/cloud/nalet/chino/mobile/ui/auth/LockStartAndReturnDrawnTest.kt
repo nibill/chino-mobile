@@ -80,9 +80,11 @@ class LockStartAndReturnDrawnTest {
 
     @After
     fun tearDown() {
-        // The app taken out of the window, so that nothing of it is drawn on
-        // into the next test.
+        // The app and the player's screens taken out of the window, so that
+        // nothing of them is drawn on into the next test.
         process = null
+        screensOverThePlayer = false
+        beside = null
         compose.waitForIdle()
         processes.forEach { it.close() }
         server.shutdown()
@@ -103,6 +105,9 @@ class LockStartAndReturnDrawnTest {
     /** The app as each process draws it: a new one draws it anew. */
     private var process by mutableStateOf<AppContainer?>(null)
 
+    /** Whether the screens of [thePlayerOpenWithoutTheServer] are drawn. */
+    private var screensOverThePlayer by mutableStateOf(true)
+
     /** Drawn beside the app: the player's part of it, say. */
     private var beside by mutableStateOf<(@androidx.compose.runtime.Composable () -> Unit)?>(null)
 
@@ -118,10 +123,17 @@ class LockStartAndReturnDrawnTest {
                 invalidateState()
             }
 
+        /** The title played to its end. */
+        var ended = false
+            set(value) {
+                field = value
+                invalidateState()
+            }
+
         override fun getState(): State = State.Builder()
             .setAvailableCommands(androidx.media3.common.Player.Commands.Builder().add(androidx.media3.common.Player.COMMAND_PLAY_PAUSE).build())
             .setPlaylist(listOf(MediaItemData.Builder("title").build()))
-            .setPlaybackState(androidx.media3.common.Player.STATE_READY)
+            .setPlaybackState(if (ended) androidx.media3.common.Player.STATE_ENDED else androidx.media3.common.Player.STATE_READY)
             .setPlayWhenReady(playing, androidx.media3.common.Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .build()
     }
@@ -449,9 +461,10 @@ class LockStartAndReturnDrawnTest {
         assertEquals("alex", c.open())
     }
 
-    @Test
-    fun change3_C16_theServerAnsweringWhileThePlayerIsOpenWhosWatchingAsItCloses() {
-        val c = bothWithACode()
+    /** Who's watching and the screens over it, with the player's part
+     *  [playing] beside them: Alex opened without the server, and a title's
+     *  player opened over the shell. */
+    private fun thePlayerOpenWithoutTheServer(c: AppContainer, playing: (@androidx.compose.runtime.Composable () -> Unit)? = null): Navigator {
         processes += c
         lateinit var nav: Navigator
         compose.setContent {
@@ -461,10 +474,13 @@ class LockStartAndReturnDrawnTest {
                 LocalAutoCloseGuard provides AutoCloseGuard(),
             ) {
                 ChinoTheme {
-                    Navigator(AccountPickerScreen()) {
-                        nav = it
-                        WhosWatchingOnceTheServerAnswers(it)
-                        CurrentScreen()
+                    if (screensOverThePlayer) {
+                        Navigator(AccountPickerScreen()) {
+                            nav = it
+                            WhosWatchingOnceTheServerAnswers(it)
+                            CurrentScreen()
+                        }
+                        playing?.invoke()
                     }
                 }
             }
@@ -472,15 +488,60 @@ class LockStartAndReturnDrawnTest {
         openAlexWithoutTheServer()
         compose.runOnUiThread { nav.push(PlayerScreen(itemId = "film")) }
         compose.waitForIdle()
+        return nav
+    }
 
-        // The server answers while the player is open: it stays open.
+    /** The server answers again while the player is open: it stays open. */
+    private fun theServerAnswersWhileItPlays(c: AppContainer, nav: Navigator) {
         server.down = false
         assertEquals(Reach.Reachable, runBlocking { c.serverReach.check() })
         compose.waitForIdle()
         assertEquals(PLAYING_IS_NOT_AWAY, nav.lastItem is PlayerScreen)
+    }
+
+    @Test
+    fun change3_C16_theServerAnsweringWhileThePlayerIsOpenWhosWatchingAsItCloses() {
+        val c = bothWithACode()
+        val nav = thePlayerOpenWithoutTheServer(c)
+        theServerAnswersWhileItPlays(c, nav)
 
         // Closed with Back: who's watching.
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitMovingTheClock { onWhosWatching() }
+        assertEquals("alex", c.open())
+    }
+
+    @Test
+    fun change3_C16_theServerAnsweringWhileATitlePlaysWhosWatchingAsItPlaysToItsEnd() {
+        val c = bothWithACode()
+        val player = TitlePlayer()
+        val nav = thePlayerOpenWithoutTheServer(c) { PlayingIsNotAway(player) }
+        theServerAnswersWhileItPlays(c, nav)
+
+        // Paused and played on: the same title, still open.
+        player.playing = false
+        compose.mainClock.advanceTimeBy(2_000)
+        player.playing = true
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertEquals(PLAYING_IS_NOT_AWAY, nav.lastItem is PlayerScreen)
+
+        // The title plays to its end: who's watching, the player not closed
+        // by anyone.
+        player.ended = true
+        waitMovingTheClock { onWhosWatching() }
+        assertEquals("alex", c.open())
+    }
+
+    @Test
+    fun change3_C16_theServerAnsweringWhileATitlePlaysWhosWatchingAsTheNextOneStarts() {
+        val c = bothWithACode()
+        val nav = thePlayerOpenWithoutTheServer(c)
+        theServerAnswersWhileItPlays(c, nav)
+
+        // The next episode starts in the player: by hand or by itself, the
+        // player gives its place to one of that title, as it does.
+        compose.runOnUiThread { nav.replace(PlayerScreen(itemId = "film-2", fromStart = true)) }
         waitMovingTheClock { onWhosWatching() }
         assertEquals("alex", c.open())
     }

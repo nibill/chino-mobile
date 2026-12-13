@@ -293,6 +293,11 @@ actual class PlayerScreen actual constructor(
             if (ChinoCast.failure.value?.itemId != itemId) ChinoCast.dismissFailure()
             onDispose { if (ChinoCast.failure.value?.itemId == itemId) ChinoCast.dismissFailure() }
         }
+        // The title goes to a TV - as the player opens, or as a cast starts
+        // while it plays: for the account lock, the title here is over.
+        LaunchedEffect(castStart != null) {
+            if (castStart != null) container.titleOver.castStarted()
+        }
         // An extra that is not there: gone from the detail, or its master
         // answers 404 (at the load, or once playing).
         var notAvailable: ExtraPlayback.NotAvailable? by remember { mutableStateOf(null) }
@@ -4347,7 +4352,9 @@ private fun segmentColor(kind: String): Color = when (kind.lowercase()) {
 
 /** While [player] plays a title - in picture in picture too - the app is
  *  not away: the account lock's 15 minutes count from the last second it
- *  played ([cloud.nalet.chino.mobile.ui.auth.AwayClock]). */
+ *  played ([cloud.nalet.chino.mobile.ui.auth.AwayClock]). As the title
+ *  plays to its end, the lock hears it is over
+ *  ([cloud.nalet.chino.mobile.ui.auth.TitleOver]). */
 @Composable
 internal fun PlayingIsNotAway(player: Player) {
     val container = LocalAppContainer.current
@@ -4356,5 +4363,14 @@ internal fun PlayingIsNotAway(player: Player) {
             if (player.isPlaying) container.awayClock.playing()
             delay(1_000)
         }
+    }
+    DisposableEffect(player) {
+        val ends = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) container.titleOver.ended()
+            }
+        }
+        player.addListener(ends)
+        onDispose { player.removeListener(ends) }
     }
 }

@@ -302,6 +302,10 @@ class AppContainer(
     @kotlin.concurrent.Volatile
     internal var answersAsOpenedWithoutItsCode: Long = 0L
 
+    /** The players tell it when the title they play is over: played to its
+     *  end, or gone to a TV ([cloud.nalet.chino.mobile.ui.auth.TitleOver]). */
+    val titleOver: cloud.nalet.chino.mobile.ui.auth.TitleOver = cloud.nalet.chino.mobile.ui.auth.TitleOver()
+
     /** This process, as no earlier one was: the app's graph is built once
      *  in each (and anew after a change of server). Where the account lock
      *  holds, the navigator's key is this process's own, so that the screens

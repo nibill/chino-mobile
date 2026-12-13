@@ -46,8 +46,12 @@ fun WhosWatchingAfterAWhile(navigator: Navigator) {
  * specification, chino, section 3.5.5), whichever request of the app's it
  * answers: the shell's own looks at the server too, so nothing waits for
  * the person to do something. Choosing the account there asks its code; it
- * stays the active one until another is chosen. While the player is open
- * the return waits, and comes as it closes ([PLAYING_IS_NOT_AWAY]).
+ * stays the active one until another is chosen. Where the player is open
+ * as the server answers, the return waits for the title playing then
+ * ([PLAYING_IS_NOT_AWAY]), and comes as that title is over: the player
+ * closes, the title plays to its end, another title starts in the player -
+ * the next episode, by hand or by itself - or a cast starts ([TitleOver]).
+ * Playing on, pausing, seeking and the title's tracks change nothing.
  */
 @Composable
 fun WhosWatchingOnceTheServerAnswers(navigator: Navigator) {
@@ -55,12 +59,19 @@ fun WhosWatchingOnceTheServerAnswers(navigator: Navigator) {
     val store = container.accountStore
     val withoutItsCode by store.openWithoutItsCode.collectAsState(initial = remember { store.snapshotBlocking().openWithoutItsCode })
     val answers by container.serverReach.answers.collectAsState()
+    val over by container.titleOver.times.collectAsState()
     val items = navigator.items
-    val back = withoutItsCode &&
-        answers > container.answersAsOpenedWithoutItsCode &&
+    val answeredAgain = withoutItsCode && answers > container.answersAsOpenedWithoutItsCode
+    // The player on top as the server answered again, and how often a title
+    // was over then: the title it plays is the one waited for.
+    val waitedFor = remember(answeredAgain) {
+        (items.lastOrNull() as? PlayerScreen)?.takeIf { answeredAgain && PLAYING_IS_NOT_AWAY }?.let { it to container.titleOver.times.value }
+    }
+    val waits = waitedFor != null && items.lastOrNull() === waitedFor.first && over == waitedFor.second
+    val back = answeredAgain &&
         !onWhosWatching(items) &&
         !alreadyAsks(items) &&
-        !(PLAYING_IS_NOT_AWAY && items.lastOrNull() is PlayerScreen)
+        !waits
     LaunchedEffect(back) {
         if (back) navigator.replaceAll(AccountPickerScreen())
     }
