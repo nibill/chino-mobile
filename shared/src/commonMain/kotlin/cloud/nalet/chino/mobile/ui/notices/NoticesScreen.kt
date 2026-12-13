@@ -185,10 +185,9 @@ class NoticesScreen : Screen {
 
 @Composable
 private fun NoticesHeader(unread: Int, onBack: () -> Unit, onReadAll: () -> Unit) {
-    Row(
+    HeadingAndAction(
         modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        gap = 12.dp,
     ) {
         Box(
             modifier = Modifier
@@ -212,7 +211,6 @@ private fun NoticesHeader(unread: Int, onBack: () -> Unit, onReadAll: () -> Unit
             fontSize = 26.sp,
             fontWeight = FontWeight.Bold,
             style = ChinoHeading,
-            modifier = Modifier.weight(1f),
         )
         if (unread > 0) {
             Row(
@@ -230,6 +228,39 @@ private fun NoticesHeader(unread: Int, onBack: () -> Unit, onReadAll: () -> Unit
                     modifier = Modifier.size(16.dp),
                 )
                 Text(text = "Mark All Read", color = ChinoCloudBlue, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
+/**
+ * The back button, the heading and its action, in one line where the heading
+ * fits there whole; else the action goes under the heading, so that the
+ * heading is never broken inside a word (#29). The heading takes the rest of
+ * the line either way.
+ */
+@Composable
+private fun HeadingAndAction(modifier: Modifier, gap: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content = content, modifier = modifier) { measurables, constraints ->
+        val space = gap.roundToPx()
+        val width = constraints.maxWidth
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val back = measurables[0].measure(loose)
+        val heading = measurables[1]
+        val action = measurables.getOrNull(2)?.measure(loose)
+        val headingRoom = width - back.width - space
+        val besideAction = if (action == null) headingRoom else headingRoom - space - action.width
+        val oneLine = action == null || heading.maxIntrinsicWidth(Int.MAX_VALUE) <= besideAction
+        val placedHeading = heading.measure(loose.copy(maxWidth = (if (oneLine) besideAction else headingRoom).coerceAtLeast(0)))
+        val firstLine = maxOf(back.height, placedHeading.height, if (oneLine) action?.height ?: 0 else 0)
+        val height = if (oneLine || action == null) firstLine else firstLine + action.height
+        layout(width, height) {
+            back.placeRelative(0, (firstLine - back.height) / 2)
+            val headingX = back.width + space
+            placedHeading.placeRelative(headingX, (firstLine - placedHeading.height) / 2)
+            if (action != null) {
+                if (oneLine) action.placeRelative(width - action.width, (firstLine - action.height) / 2)
+                else action.placeRelative(headingX, firstLine)
             }
         }
     }

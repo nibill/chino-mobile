@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
@@ -868,9 +867,12 @@ private fun PhoneBar(
             Row(
                 modifier = Modifier.shownWhen(!fieldOpen).padding(start = 4.dp, end = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                ProductName(onClick = onHome)
-                Spacer(Modifier.weight(1f))
+                // chino takes the room the controls leave: past twice the
+                // text size it is cut at its end, never a control.
+                ProductName(onClick = onHome, modifier = Modifier.weight(1f, fill = false))
+                Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
                         .size(TOUCH)
@@ -899,6 +901,7 @@ private fun PhoneBar(
                         barFoot = barFoot,
                         openState = menuOpen,
                     )
+                }
                 }
             }
         }
@@ -1024,7 +1027,7 @@ private fun TopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .height(63.dp)
+                .heightIn(min = 63.dp)
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             // CDP-verified: web TopBar has the SearchField filling the
@@ -1106,7 +1109,7 @@ private fun SearchField(
     // content area to the active section (Home/Movies/etc).
     Row(
         modifier = modifier
-            .height(42.dp)
+            .heightIn(min = 42.dp)
             .clip(RectangleShape)
             .background(ChinoSurface)
             .border(width = 1.dp, color = ChinoBorder, shape = RectangleShape)
