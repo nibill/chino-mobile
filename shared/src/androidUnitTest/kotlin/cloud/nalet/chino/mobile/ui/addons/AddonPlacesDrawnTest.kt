@@ -49,7 +49,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.util.Collections
 import kotlin.math.abs
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -83,8 +82,10 @@ class AddonPlacesDrawnTest {
     @Volatile private var extensions = true
     @Volatile private var more = """{"addon":"sample","key":"more","template":"cards","items":[]}"""
 
-    /** Every request, with its bearer. */
-    private val seen: MutableList<Pair<String, String?>> = Collections.synchronizedList(mutableListOf())
+    /** Every request, with its bearer: written by the server's thread
+     *  while the test reads it, so each read goes over a copy, never over a
+     *  list being changed under it. */
+    private val seen: MutableList<Pair<String, String?>> = java.util.concurrent.CopyOnWriteArrayList()
 
     private fun json(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
 
