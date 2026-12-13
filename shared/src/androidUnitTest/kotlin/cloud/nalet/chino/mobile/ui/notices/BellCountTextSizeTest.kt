@@ -75,13 +75,24 @@ class BellCountTextSizeTest {
 
     private val notice = """{"id":"n1","addon":"sample","addonTitle":"Sample addon","addonIcon":"puzzle","title":"Kept","body":"","link":"","itemId":"","createdAt":"2026-12-10T22:56:08Z","readAt":null}"""
 
+    /** Every notice read: the server counts none. */
+    @Volatile private var allRead = false
+
+    private lateinit var container: AppContainer
+
     private val web = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path.orEmpty()
                 return when {
                     path == "/api/config" -> json("""{"product":"chino","features":{}}""")
-                    path == "/api/v1/notices" -> json("""{"notices":[$notice,${notice.replace("n1", "n2")}],"unread":2,"available":true}""")
+                    path == "/api/v1/notices" -> json(
+                        if (allRead) {
+                            """{"notices":[${notice.replace("null}", "\"2026-12-11T08:00:00Z\"}")}],"unread":0,"available":true}"""
+                        } else {
+                            """{"notices":[$notice,${notice.replace("n1", "n2")}],"unread":2,"available":true}"""
+                        },
+                    )
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -126,6 +137,7 @@ class BellCountTextSizeTest {
             )
             c.notices.refresh()
         }
+        container = c
         compose.setContent {
             CompositionLocalProvider(
                 LocalAppContainer provides c,
@@ -200,10 +212,14 @@ class BellCountTextSizeTest {
         val strip = Rect(before.right, minOf(room.top, before.top, after.top), after.left, maxOf(room.bottom, before.bottom, after.bottom))
         val (box, _) = find(picture, strip) { near(it, blue) }
         assertTrue(box != null, "the count's box is drawn")
-        // Its box grows with it: 16 dp high at the usual size.
+        // Its box grows with it: 16 dp square at the usual size, for one digit.
         assertEquals(16 * scale * px, box.height, 2f, "the box's height: $box")
+        assertEquals(box.height, box.width, 2f, "one digit's box square: $box")
         // In the bell's own room: nothing of it beyond.
         assertTrue(box.left >= room.left - 0.5f && box.right <= room.right + 0.5f && box.top >= room.top - 0.5f && box.bottom <= room.bottom + 0.5f, "the box $box in the bell's room $room")
+        // Nothing of it over the search or the avatar.
+        assertEquals(0, find(picture, before) { near(it, blue) }.second, "blue over the search $before")
+        assertEquals(0, find(picture, after) { near(it, blue) }.second, "blue over the avatar $after")
         // The bell's room clear of its neighbours.
         assertTrue(before.right <= room.left + 0.5f && room.right <= after.left + 0.5f, "$before, the bell $room, $after side by side")
         // and none of them squeezed by it: the avatar as wide as it is high,
@@ -245,4 +261,36 @@ class BellCountTextSizeTest {
     @Test
     @Config(qualifiers = "w780dp-h360dp-land-xhdpi", fontScale = 3f)
     fun issue29_sidewaysAtThriceTheTextSize() = theCountGrowsBesideTheBell(3f, wideSearch)
+
+    /** The bar as high, and its parts where they were, once the count
+     *  goes: the page under it doesn't move. */
+    private fun theBarStaysAsTheCountGoes(search: SemanticsMatcher) {
+        shell()
+        val withCount = listOf(bounds(bell), bounds(search), bounds(avatar))
+        allRead = true
+        runBlocking { container.notices.refresh() }
+        compose.waitUntil(20_000) { compose.onAllNodes(count, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+        compose.waitForIdle()
+        val without = listOf(bounds(bell), bounds(search), bounds(avatar))
+        withCount.zip(without).forEach { (a, b) ->
+            assertEquals(a.top, b.top, 0.5f, "$a then $b")
+            assertEquals(a.bottom, b.bottom, 0.5f, "$a then $b")
+        }
+        assertEquals(withCount[0].width, without[0].width, 0.5f, "the bell's room")
+    }
+
+    @Test
+    fun issue29_uprightTheBarStaysAsTheCountGoes() = theBarStaysAsTheCountGoes(phoneSearch)
+
+    @Test
+    @Config(fontScale = 2f)
+    fun issue29_uprightAtTwiceTheTextSizeTheBarStaysAsTheCountGoes() = theBarStaysAsTheCountGoes(phoneSearch)
+
+    @Test
+    @Config(fontScale = 3f)
+    fun issue29_uprightAtThriceTheTextSizeTheBarStaysAsTheCountGoes() = theBarStaysAsTheCountGoes(phoneSearch)
+
+    @Test
+    @Config(qualifiers = "w780dp-h360dp-land-xhdpi", fontScale = 2f)
+    fun issue29_sidewaysAtTwiceTheTextSizeTheBarStaysAsTheCountGoes() = theBarStaysAsTheCountGoes(wideSearch)
 }

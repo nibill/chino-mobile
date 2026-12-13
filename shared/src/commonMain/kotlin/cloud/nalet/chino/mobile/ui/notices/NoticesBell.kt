@@ -93,10 +93,14 @@ fun NoticesBell(onClick: () -> Unit, touch: androidx.compose.ui.unit.Dp = 36.dp)
         val cell = measurables[0].measure(free)
         val count = measurables.getOrNull(1)?.measure(free)
         val side = CELL.roundToPx()
+        // The room is a one-digit count's at this text size whether or not a
+        // count shows, so the bar doesn't move as a count comes or goes.
+        val boxH = count?.height ?: (COUNT_BOX * scale).roundToPx()
+        val boxW = count?.width ?: boxH
         // A wider count grows to the left of its square, as it does today.
-        val countX = if (count == null) 0 else side - COUNT_BOX.roundToPx() - maxOf(0, count.width - count.height)
-        val countY = if (count == null) 0 else COUNT_BOX.roundToPx() - count.height
-        val right = maxOf(side, if (count == null) 0 else countX + count.width)
+        val countX = side - COUNT_BOX.roundToPx() - maxOf(0, boxW - boxH)
+        val countY = COUNT_BOX.roundToPx() - boxH
+        val right = maxOf(side, countX + boxW)
         val top = minOf(0, countY)
         val left = minOf(0, countX)
         val contentW = right - left

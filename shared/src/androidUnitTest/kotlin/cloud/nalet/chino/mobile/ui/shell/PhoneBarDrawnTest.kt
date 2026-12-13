@@ -454,10 +454,16 @@ class PhoneBarDrawnTest {
     fun change2_C3_withTheFieldOpenATapWhereTheBellAndTheAvatarWereReachesNeither() {
         shell()
         compose.waitUntil(10_000) { compose.onAllNodes(bell).fetchSemanticsNodes().isNotEmpty() }
-        val under = listOf(bounds(bell), bounds(avatar))
+        val hidden = bounds(avatar)
+        val under = listOf(bounds(bell).center, hidden.center)
         openSearch()
-        under.forEach { place ->
-            compose.onRoot().performTouchInput { click(place.center) }
+        // And at the avatar's right edge, past the field, where only the
+        // hidden layer's guard stands between the finger and the avatar.
+        val edge = androidx.compose.ui.geometry.Offset(hidden.right - 2 * 2, hidden.center.y)
+        val fieldBox = compose.onNode(field).fetchSemanticsNode().boundsInRoot
+        assertTrue(edge.x > fieldBox.right, "the tap $edge past the field $fieldBox")
+        (under + edge).forEach { place ->
+            compose.onRoot().performTouchInput { click(place) }
             compose.waitForIdle()
         }
         assertEquals(1, nav.size, "no notices opened")
