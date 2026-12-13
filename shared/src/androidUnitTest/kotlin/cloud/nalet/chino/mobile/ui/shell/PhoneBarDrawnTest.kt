@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
@@ -25,7 +26,10 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
@@ -139,7 +143,9 @@ class PhoneBarDrawnTest {
 
     private var room by mutableStateOf<DpSize?>(null)
 
-    private fun shell() {
+    /** The shell; signed in unless [signedIn] is false, its state kept by
+     *  [restoring] where given, as an activity's is across a restart. */
+    private fun shell(signedIn: Boolean = true, restoring: StateRestorationTester? = null) {
         runBlocking {
             PlatformServerConfigStoreFactory(app).create().save(
                 ServerConfig(baseUrl = web.url("/api/").toString(), issuer = web.url("/auth").toString(), clientId = "chino"),
@@ -155,12 +161,14 @@ class PhoneBarDrawnTest {
         )
         runBlocking {
             c.accountStore.snapshotBlocking().accounts.forEach { c.accountStore.remove(it.id) }
-            c.accountStore.addOrUpdate(
-                Account(id = "au", displayName = "Alex Urban", email = "alex.urban@example.com", accessToken = "access", refreshToken = null, expiresAtEpochMillis = Long.MAX_VALUE, lastUsedAt = 0),
-                setActive = true,
-            )
+            if (signedIn) {
+                c.accountStore.addOrUpdate(
+                    Account(id = "au", displayName = "Alex Urban", email = "alex.urban@example.com", accessToken = "access", refreshToken = null, expiresAtEpochMillis = Long.MAX_VALUE, lastUsedAt = 0),
+                    setActive = true,
+                )
+            }
         }
-        compose.setContent {
+        val content: @androidx.compose.runtime.Composable () -> Unit = {
             CompositionLocalProvider(
                 LocalAppContainer provides c,
                 LocalSignInLauncher provides NoSignIn,
@@ -179,7 +187,39 @@ class PhoneBarDrawnTest {
                 }
             }
         }
-        compose.waitUntil(10_000) { compose.onAllNodes(avatar).fetchSemanticsNodes().isNotEmpty() }
+        if (restoring != null) restoring.setContent(content) else compose.setContent(content)
+        compose.waitUntil(10_000) { compose.onAllNodes(if (signedIn) avatar else searchIcon).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** The avatar's menu, its own window placed under the bar. */
+    private fun menuPlaced(): Boolean {
+        val popup = compose.onAllNodes(androidx.compose.ui.test.isPopup()).fetchSemanticsNodes().singleOrNull() ?: return false
+        val view = (popup.root as androidx.compose.ui.platform.ViewRootForTest).view.rootView
+        val at = view.layoutParams as? android.view.WindowManager.LayoutParams ?: return false
+        return view.isLaidOut && view.width > 0 && at.y >= compose.onNode(avatar).fetchSemanticsNode().boundsInWindow.bottom
+    }
+
+    /** Settings opened as a finger does: the avatar tapped, and once its menu
+     *  has its place, settings in it. */
+    private fun settingsFromTheMenu() {
+        compose.onNode(avatar).performClick()
+        compose.waitUntil(5_000) { menuPlaced() }
+        compose.onNode(androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isPopup()) and hasText("settings") and hasClickAction()).performClick()
+        compose.waitForIdle()
+    }
+
+    private val settingsName = hasText(SETTINGS_TITLE) and androidx.compose.ui.test.isHeading()
+    private val backArrow = hasContentDescription("back") and hasClickAction()
+    private val account = hasContentDescription("Account") and hasClickAction()
+
+    /** Movies, scrolled down to its 30th film. */
+    private fun moviesScrolled() {
+        tab("movies").performClick()
+        compose.waitUntil(20_000) { shows("Film 1") }
+        compose.onNode(hasScrollAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.CollectionInfo) and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+            .performScrollToNode(hasText("Film 30"))
+        compose.waitForIdle()
+        assertTrue(!shows("Film 1"), "scrolled past the first film")
     }
 
     private val isTab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
@@ -398,5 +438,86 @@ class PhoneBarDrawnTest {
         compose.onAllNodes(chino).assertCountEquals(0)
         compose.onAllNodes(searchIcon).assertCountEquals(0)
         compose.onAllNodes(closeSearch).assertCountEquals(0)
+    }
+
+    @Test
+    fun change2_C3_theBellOpensTheNotices() {
+        shell()
+        compose.waitUntil(10_000) { compose.onAllNodes(bell).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(bell).performClick()
+        compose.waitForIdle()
+        assertEquals(2, nav.size)
+        assertTrue(nav.lastItem is cloud.nalet.chino.mobile.ui.notices.NoticesScreen, "the notices: ${nav.lastItem}")
+    }
+
+    @Test
+    fun change2_C3_withTheFieldOpenATapWhereTheBellAndTheAvatarWereReachesNeither() {
+        shell()
+        compose.waitUntil(10_000) { compose.onAllNodes(bell).fetchSemanticsNodes().isNotEmpty() }
+        val under = listOf(bounds(bell), bounds(avatar))
+        openSearch()
+        under.forEach { place ->
+            compose.onRoot().performTouchInput { click(place.center) }
+            compose.waitForIdle()
+        }
+        assertEquals(1, nav.size, "no notices opened")
+        compose.onAllNodes(androidx.compose.ui.test.isPopup()).assertCountEquals(0)
+        compose.onNode(field).assertExists()
+        compose.onNode(closeSearch).assertExists()
+    }
+
+    @Test
+    fun change2_C3_backAtHomeLeavesTheApp() {
+        shell()
+        tab("home").assertIsSelected()
+        back()
+        assertTrue(compose.activity.isFinishing, "Back at home leaves the app")
+    }
+
+    @Test
+    fun change2_C3_settingsGoesBackToTheViewScrolledWhereItWas() {
+        shell()
+        moviesScrolled()
+        settingsFromTheMenu()
+        compose.onNode(settingsName).assertExists()
+
+        compose.onNode(backArrow).performClick()
+        compose.waitForIdle()
+
+        tab("movies").assertIsSelected()
+        assertTrue(shows("Film 30"), "movies scrolled where they were")
+        assertTrue(!shows("Film 1"), "not back at the top")
+    }
+
+    @Test
+    fun change2_C3_whereSettingsGoesBackToOutlivesARestart() {
+        val restoring = StateRestorationTester(compose)
+        shell(restoring = restoring)
+        tab("watchlist").performClick()
+        compose.waitForIdle()
+        settingsFromTheMenu()
+        compose.onNode(settingsName).assertExists()
+
+        restoring.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+
+        compose.onNode(settingsName).assertExists()
+        compose.onNode(backArrow).performClick()
+        compose.waitForIdle()
+        tab("watchlist").assertIsSelected()
+    }
+
+    @Test
+    fun change2_C3_whileTheAccountLoadsTheBarShowsTheAccountIcon() {
+        shell(signedIn = false)
+        compose.onAllNodes(avatar).assertCountEquals(0)
+        // At the bar's end, after the search icon (and the bell, where the
+        // notices are read), on 48 dp, as the avatar will be.
+        val icon = bounds(account)
+        val before = compose.onAllNodes(bell).fetchSemanticsNodes().singleOrNull()?.boundsInRoot ?: bounds(searchIcon)
+        assertTrue(before.right <= icon.left + 0.5f, "after $before: $icon")
+        assertEquals(48 * 2f, icon.width, 0.5f)
+        assertEquals(48 * 2f, icon.height, 0.5f)
+        assertTrue(720 - icon.right <= 4 * 2, "at the end: $icon")
     }
 }

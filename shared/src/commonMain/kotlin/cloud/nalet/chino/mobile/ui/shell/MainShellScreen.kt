@@ -86,6 +86,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
@@ -901,6 +902,9 @@ private fun PhoneBar(
                         barFoot = barFoot,
                         openState = menuOpen,
                     )
+                } else {
+                    // While the account loads, as the wide bar has it.
+                    IconCell(icon = Lucide.User, contentDescription = "Account", size = TOUCH)
                 }
                 }
             }
@@ -1173,7 +1177,7 @@ private fun SearchField(
 }
 
 @Composable
-private fun IconCell(icon: ImageVector, contentDescription: String, onClick: () -> Unit = {}) {
+private fun IconCell(icon: ImageVector, contentDescription: String, onClick: () -> Unit = {}, size: Dp = 36.dp) {
     // CDP-verified: chino-web's header icon button is
     //   `<button class="p-2 text-[#c9d1d9] hover:bg-[#161b22] rounded-lg">`
     // size 36×36 (8px padding around a 20×20 svg), bg transparent
@@ -1181,7 +1185,7 @@ private fun IconCell(icon: ImageVector, contentDescription: String, onClick: () 
     // Foreground stays white per user direction.
     Box(
         modifier = Modifier
-            .size(36.dp)
+            .size(size)
             .clip(RectangleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
