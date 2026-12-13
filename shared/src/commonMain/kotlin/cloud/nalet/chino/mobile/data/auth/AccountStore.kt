@@ -45,8 +45,19 @@ interface AccountStore {
 
     /** Makes [id] the active account. Called by
      *  [cloud.nalet.chino.mobile.ui.auth.openAccount] alone, the one place
-     *  where an account opens (change 3.C20). */
-    suspend fun setActive(id: String)
+     *  where an account opens (change 3.C20). [withoutItsCode]: it opened
+     *  without the server's word on its code (3.C16), and is kept so
+     *  ([Snapshot.openWithoutItsCode]) until an account opens otherwise. */
+    suspend fun setActive(id: String, withoutItsCode: Boolean = false)
+
+    /** Keeps of [id], the account open now, that it is open without the
+     *  server's word on its code: the app started without the server on it.
+     *  Nothing where [id] isn't the active account. */
+    suspend fun keepOpenWithoutItsCode(id: String)
+
+    /** Whether the account open now was opened without the server's word on
+     *  its code ([setActive], [keepOpenWithoutItsCode]). */
+    val openWithoutItsCode: Flow<Boolean>
 
     /** Keeps what the server said, asked as [id], of the account's code and
      *  its rating cap ([Account.lockSet], [Account.capped]); nothing else of
@@ -65,7 +76,13 @@ interface AccountStore {
      *  without flickering through the auth screen for one frame. */
     fun snapshotBlocking(): Snapshot
 
-    data class Snapshot(val accounts: List<Account>, val activeAccount: Account?)
+    data class Snapshot(
+        val accounts: List<Account>,
+        val activeAccount: Account?,
+        /** The account open now was opened without the server's word on its
+         *  code. */
+        val openWithoutItsCode: Boolean = false,
+    )
 
     /** Ktor `Auth` plugin loadTokens hook — runs on dispatcher threads,
      *  blocking IO on the storage is fine here. */

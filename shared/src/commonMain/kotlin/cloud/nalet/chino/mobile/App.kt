@@ -21,7 +21,6 @@ import cafe.adriel.voyager.navigator.CurrentScreen
 import cafe.adriel.voyager.navigator.Navigator
 import cloud.nalet.chino.mobile.cast.CastBar
 import cloud.nalet.chino.mobile.data.AppContainer
-import cloud.nalet.chino.mobile.data.auth.AccountStore
 import cloud.nalet.chino.mobile.data.auth.LocalSignInLauncher
 import cloud.nalet.chino.mobile.data.auth.SignInLauncher
 import cloud.nalet.chino.mobile.data.downloads.Reach
@@ -32,6 +31,8 @@ import cloud.nalet.chino.mobile.ui.auth.AuthScreen
 import cloud.nalet.chino.mobile.ui.auth.StartOverWhenAccountDeleted
 import cloud.nalet.chino.mobile.ui.auth.WITHOUT_THE_SERVER_THE_OPEN_ACCOUNT_STAYS
 import cloud.nalet.chino.mobile.ui.auth.WhosWatchingAfterAWhile
+import cloud.nalet.chino.mobile.ui.auth.WhosWatchingOnceTheServerAnswers
+import cloud.nalet.chino.mobile.ui.auth.keepOpenedWithoutTheServer
 import cloud.nalet.chino.mobile.ui.auth.lockHolds
 import cloud.nalet.chino.mobile.ui.downloads.ProvideDeviceKind
 import cloud.nalet.chino.mobile.ui.shell.Section
@@ -129,7 +130,19 @@ fun App(
                     runCatching { container.progressSync.forgetLastOfTitlesNotOnThePhone() }
                 }
             }
-            BootState(accounts = accts, serverConfigured = configured, reach = reach, lockHolds = lockHolds(accts.accounts))
+            val start = startScreen(
+                serverConfigured = configured,
+                accounts = accts.accounts.size,
+                hasActiveAccount = accts.activeAccount != null,
+                reach = reach,
+                downloadsSupported = container.downloadsSupported,
+                offlineOpensTheOpenAccount = WITHOUT_THE_SERVER_THE_OPEN_ACCOUNT_STAYS,
+            )
+            // Open on its downloads without the server, the account open last
+            // is open without its code where it has one (3.C16): the
+            // server's next answer sends the app to who's watching.
+            if (start == StartScreen.Downloads) keepOpenedWithoutTheServer(container)
+            BootState(start = start, lockHolds = lockHolds(accts.accounts))
         }
     }
     // The player tells it how it closed; after it closed by itself, the
@@ -158,15 +171,7 @@ fun App(
                     //  - server, no active account          -> Auth (sign in)
                     //  - server + >=2 accounts              -> "Who's watching?" picker
                     //  - server + exactly one active account -> MainShell
-                    val start = startScreen(
-                        serverConfigured = snapshot.serverConfigured,
-                        accounts = snapshot.accounts.accounts.size,
-                        hasActiveAccount = snapshot.accounts.activeAccount != null,
-                        reach = snapshot.reach,
-                        downloadsSupported = container.downloadsSupported,
-                        offlineOpensTheOpenAccount = WITHOUT_THE_SERVER_THE_OPEN_ACCOUNT_STAYS,
-                    )
-                    val initialScreen = when (start) {
+                    val initialScreen = when (snapshot.start) {
                         StartScreen.AddServer -> AddServerScreen()
                         StartScreen.SignIn -> AuthScreen()
                         StartScreen.AccountPicker -> AccountPickerScreen()
@@ -190,6 +195,10 @@ fun App(
                             // Back after 15 minutes away, where an account
                             // has a code: who's watching (3.C16).
                             WhosWatchingAfterAWhile(navigator)
+                            // An account opened without the server's word on
+                            // its code: who's watching as the server answers
+                            // again (3.C16).
+                            WhosWatchingOnceTheServerAnswers(navigator)
                             // The bar while casting, part of the screen's
                             // layout at its foot - a title's page, a person's,
                             // the notices. The shell draws its own above its
@@ -237,10 +246,8 @@ fun App(
  *  initial screen is locked on the first real frame. Mirrors the TV NavHost's
  *  BootState. */
 private data class BootState(
-    val accounts: AccountStore.Snapshot,
-    val serverConfigured: Boolean,
-    /** Whether the server answered as the app started. */
-    val reach: Reach = Reach.Unknown,
+    /** Where the app opens ([startScreen]). */
+    val start: StartScreen,
     /** Whether the account lock holds on the phone ([lockHolds]). */
     val lockHolds: Boolean = false,
 )

@@ -295,6 +295,13 @@ class AppContainer(
      *  section 3.5.5); the players tell it while a title plays. */
     val awayClock: cloud.nalet.chino.mobile.ui.auth.AwayClock by lazy { cloud.nalet.chino.mobile.ui.auth.AwayClock { lockClock() } }
 
+    /** The server's answers in this process ([ServerReach.answers]) as the
+     *  account open now was opened without the server's word on its code:
+     *  the next one sends the app to who's watching (3.C16,
+     *  [cloud.nalet.chino.mobile.ui.auth.WhosWatchingOnceTheServerAnswers]). */
+    @kotlin.concurrent.Volatile
+    internal var answersAsOpenedWithoutItsCode: Long = 0L
+
     /** The account signed in now: the one a press made now is for. */
     internal fun accountNow(): String? = accountStore.snapshotBlocking().activeAccount?.id
 

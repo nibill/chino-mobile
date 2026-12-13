@@ -80,7 +80,9 @@ sealed interface Unlock {
  * the server takes its code ([unlockAccount]). Without an answer the last
  * one kept with the account decides: no code, it opens; a code, or never
  * asked, it can't be chosen - but for the account open now where
- * [WITHOUT_THE_SERVER_THE_OPEN_ACCOUNT_STAYS]. A phone with one account
+ * [WITHOUT_THE_SERVER_THE_OPEN_ACCOUNT_STAYS], which is kept as open
+ * without its code: the server's next answer sends the app to who's
+ * watching ([WhosWatchingOnceTheServerAnswers]). A phone with one account
  * asks nothing, and neither does a sign-in, which asked for the password.
  *
  * The account casting until now stops as another opens, its last position
@@ -100,7 +102,8 @@ suspend fun openAccount(container: AppContainer, target: String, by: OpenedBy): 
                 val kept = snapshot.accounts.firstOrNull { it.id == target }?.lockSet
                 when {
                     kept == false -> activate(container, target)
-                    WITHOUT_THE_SERVER_THE_OPEN_ACCOUNT_STAYS && snapshot.activeAccount?.id == target -> activate(container, target)
+                    WITHOUT_THE_SERVER_THE_OPEN_ACCOUNT_STAYS && snapshot.activeAccount?.id == target ->
+                        activate(container, target, withoutItsCode = true)
                     else -> Opening.CodeAsked(reachable = false)
                 }
             }
@@ -164,14 +167,32 @@ suspend fun unlockAccount(container: AppContainer, target: String, code: String)
 fun lockHolds(accounts: List<Account>): Boolean = accounts.size >= 2 && accounts.any { it.lockSet == true }
 
 /** [target] made the active account: the one casting until now stops, its
- *  last position written first, and a toast says so. */
-private suspend fun activate(container: AppContainer, target: String): Opening {
+ *  last position written first, and a toast says so. [withoutItsCode]: it
+ *  opens without the server's word on its code, which is kept with it,
+ *  with the server's answers until now. */
+private suspend fun activate(container: AppContainer, target: String, withoutItsCode: Boolean = false): Opening {
     val store = container.accountStore
     if (store.snapshotBlocking().accounts.none { it.id == target }) return Opening.NotHere
     val from = store.snapshotBlocking().activeAccount?.id
     accountLeavingFor(from, target)?.let { leaveCastingOf(container, it) }
-    store.setActive(target)
+    if (withoutItsCode) container.answersAsOpenedWithoutItsCode = container.serverReach.answers.value
+    store.setActive(target, withoutItsCode)
     return Opening.Opened
+}
+
+/**
+ * The app started without the server, on the downloads of the account open
+ * last ([WITHOUT_THE_SERVER_THE_OPEN_ACCOUNT_STAYS]): where the phone holds
+ * two accounts or more and that one has a code, or may have one, it is kept
+ * as open without its code, as a pick without the server keeps it
+ * ([openAccount]).
+ */
+suspend fun keepOpenedWithoutTheServer(container: AppContainer) {
+    val now = container.accountStore.snapshotBlocking()
+    val open = now.activeAccount ?: return
+    if (now.accounts.size < 2 || open.lockSet == false) return
+    container.answersAsOpenedWithoutItsCode = container.serverReach.answers.value
+    container.accountStore.keepOpenWithoutItsCode(open.id)
 }
 
 /** [target]'s own token, renewed where it must be: null where its sign-in is

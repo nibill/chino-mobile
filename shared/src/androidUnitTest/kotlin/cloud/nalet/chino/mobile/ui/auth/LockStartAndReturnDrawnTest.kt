@@ -2,12 +2,16 @@ package cloud.nalet.chino.mobile.ui.auth
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -15,7 +19,16 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.Lifecycle
+import cafe.adriel.voyager.navigator.CurrentScreen
+import cafe.adriel.voyager.navigator.Navigator
 import cloud.nalet.chino.mobile.App
+import cloud.nalet.chino.mobile.LocalAppContainer
+import cloud.nalet.chino.mobile.data.auth.LocalSignInLauncher
+import cloud.nalet.chino.mobile.data.downloads.Reach
+import cloud.nalet.chino.mobile.ui.player.AutoCloseGuard
+import cloud.nalet.chino.mobile.ui.player.LocalAutoCloseGuard
+import cloud.nalet.chino.mobile.ui.player.PlayerScreen
+import cloud.nalet.chino.mobile.ui.theme.ChinoTheme
 import cloud.nalet.chino.mobile.data.AppContainer
 import cloud.nalet.chino.mobile.data.auth.SignInLauncher
 import cloud.nalet.chino.mobile.data.auth.SignInResult
@@ -40,8 +53,10 @@ import kotlin.test.assertTrue
  * every start - after it was ended while the code was asked too, which
  * opened nothing - and when it comes back to the front after 15 minutes or
  * more away, a title playing meanwhile not counting as away; add account
- * asks for the password. The clock of the 15 minutes is the test's; the
- * accounts are invented: Alex has no code, Mia has one.
+ * asks for the password. An account opened without the server's word on
+ * its code goes to who's watching as the server answers again. The clock
+ * of the 15 minutes is the test's; the accounts are invented: Alex has no
+ * code, Mia has one - and where both have one, Alex too.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h780dp-xhdpi")
@@ -115,6 +130,16 @@ class LockStartAndReturnDrawnTest {
         done()
     }
 
+    /** As [waitMovingTheClock], the main thread's own clock moved on too,
+     *  3 seconds at each look: the shell looks at the server every 15
+     *  seconds on it. Every frame of those seconds is drawn, so it waits
+     *  longer. */
+    private fun waitForTheShellsLooks(done: () -> Boolean) = compose.waitUntil(90_000) {
+        compose.mainClock.advanceTimeBy(250)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(3, java.util.concurrent.TimeUnit.SECONDS)
+        done()
+    }
+
     private fun AppContainer.open() = accountStore.snapshotBlocking().activeAccount?.id
 
     /** The phone with Alex open and Mia, whose code it has been told of. */
@@ -127,6 +152,59 @@ class LockStartAndReturnDrawnTest {
         waitMovingTheClock { onWhosWatching() }
         compose.onNode(hasText("Alex") and hasClickAction()).performClick()
         waitMovingTheClock { !onWhosWatching() }
+    }
+
+    /** The phone with Alex open and Mia, both with a code the phone has
+     *  been told of. [downloads]: it keeps downloads, as Android does. */
+    private fun bothWithACode(downloads: Boolean = false): AppContainer {
+        server.codes = mapOf("alex" to true, "mia" to true)
+        if (downloads) connected()
+        return server.phone(app, "alex", "mia", downloads = downloads).also {
+            runBlocking {
+                it.accountStore.keepLockAndCap("alex", lockSet = true, capped = false)
+                it.accountStore.keepLockAndCap("mia", lockSet = true, capped = false)
+            }
+        }
+    }
+
+    /** The phone has a connection: the app asks the server, which may not
+     *  answer ([WhosWatchingServer.down]). */
+    private fun connected() {
+        val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+        val caps = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+        org.robolectric.Shadows.shadowOf(caps).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        org.robolectric.Shadows.shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+    }
+
+    /** Alex chosen on who's watching, the server cut off: Alex, the
+     *  account open last, opens without its code. */
+    private fun openAlexWithoutTheServer() {
+        // Who's watching, its questions to the server answered and each
+        // answer had by the app: none still on its way once it is cut off.
+        val c = processes.last()
+        waitMovingTheClock { onWhosWatching() && c.serverReach.answers.value >= server.answeredOk.get() }
+        server.down = true
+        compose.onNode(hasText("Alex") and hasClickAction()).performClick()
+        waitMovingTheClock { !onWhosWatching() }
+    }
+
+    /** Waits until the app looked at the server [times] more while it
+     *  can't be reached. */
+    private fun looksWithoutAnAnswer(times: Int) {
+        val from = server.askedWhileDown.get()
+        waitForTheShellsLooks { server.askedWhileDown.get() >= from + times }
+    }
+
+    /** Waits until the server gave [times] more answers. */
+    private fun AppContainer.answered(times: Int) {
+        val from = serverReach.answers.value
+        waitForTheShellsLooks { serverReach.answers.value >= from + times }
+    }
+
+    /** Choosing Alex on who's watching asks Alex's code. */
+    private fun choosingAlexAsksTheCode() {
+        compose.onNode(hasText("Alex") and hasClickAction()).performClick()
+        waitMovingTheClock { shown(ENTER_CODE_TITLE) }
     }
 
     private fun away(ms: Long, whilePlaying: (() -> Unit)? = null) {
@@ -208,5 +286,150 @@ class LockStartAndReturnDrawnTest {
             signIn.asked.isNotEmpty()
         }
         assertEquals(true, signIn.asked.first())
+    }
+
+    @Test
+    fun change3_C16_anAccountOpenedWithoutTheServerGoesToWhosWatchingAsItAnswersAgain() {
+        val c = bothWithACode()
+        start(c)
+        openAlexWithoutTheServer()
+        assertEquals("alex", c.open())
+        assertTrue(server.lockRequests.isEmpty())
+
+        // As long as the server can't be reached, Alex stays open.
+        looksWithoutAnAnswer(1)
+        assertFalse(onWhosWatching())
+
+        // The server answers again: who's watching, though nobody did a
+        // thing; Alex is still the active account, and asks its code.
+        server.down = false
+        waitForTheShellsLooks { onWhosWatching() }
+        assertEquals("alex", c.open())
+        choosingAlexAsksTheCode()
+    }
+
+    @Test
+    fun change3_C16_startedWithoutTheServerOnTheDownloadsWhosWatchingOnceItAnswers() {
+        val c = bothWithACode(downloads = true)
+        server.down = true
+        start(c)
+        looksWithoutAnAnswer(2)
+        assertFalse(onWhosWatching())
+        assertEquals("alex", c.open())
+
+        server.down = false
+        waitForTheShellsLooks { onWhosWatching() }
+        assertEquals("alex", c.open())
+        choosingAlexAsksTheCode()
+    }
+
+    @Test
+    fun change3_C16_startedAgainOnceTheServerIsBackAnAccountOpenedWithoutItIsNotOpen() {
+        start(bothWithACode())
+        openAlexWithoutTheServer()
+
+        // The app ends, and starts again with the server back.
+        server.down = false
+        start(server.again(app))
+        waitMovingTheClock { onWhosWatching() }
+        choosingAlexAsksTheCode()
+    }
+
+    @Test
+    fun change3_C16_backAfterFifteenMinutesWithoutTheServerWhosWatchingOnceItAnswers() {
+        val c = bothWithACode()
+        start(c)
+        waitMovingTheClock { onWhosWatching() }
+        choosingAlexAsksTheCode()
+        compose.onNode(hasSetTextAction() and inDialog).performTextInput("4821")
+        compose.onNode(hasText(UNLOCK) and hasClickAction() and inDialog).performClick()
+        waitMovingTheClock { !onWhosWatching() }
+
+        server.down = true
+        away(AWAY_MS)
+        openAlexWithoutTheServer()
+        looksWithoutAnAnswer(1)
+        assertFalse(onWhosWatching())
+
+        server.down = false
+        waitForTheShellsLooks { onWhosWatching() }
+        assertEquals("alex", c.open())
+    }
+
+    @Test
+    fun change3_C16_anAccountWithoutACodeOpenedWithoutTheServerStaysOpenAsItAnswers() {
+        val c = phone()
+        runBlocking { c.accountStore.keepLockAndCap("alex", lockSet = false, capped = false) }
+        start(c)
+        openAlexWithoutTheServer()
+
+        server.down = false
+        c.answered(1)
+        compose.mainClock.advanceTimeBy(250)
+        compose.waitForIdle()
+        assertFalse(onWhosWatching())
+        assertEquals("alex", c.open())
+    }
+
+    @Test
+    fun change3_C16_backAfterFifteenMinutesInChangeServerWhosWatchingOpens() {
+        val c = phone()
+        start(c)
+        openAlex()
+        // Settings, from the avatar's menu, and change server in it: the
+        // server's address asked over the account's screens.
+        compose.onNode(hasContentDescription(", user menu", substring = true) and hasClickAction()).performClick()
+        val menuItem = hasAnyAncestor(isPopup()) and hasText("settings") and hasClickAction()
+        compose.waitUntil(5_000) { compose.onAllNodes(menuItem).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(menuItem).performClick()
+        waitMovingTheClock { shown(CHANGE_SERVER) }
+        compose.onNode(hasText(CHANGE_SERVER) and hasClickAction()).performScrollTo().performClick()
+        waitMovingTheClock { shown(SERVER_ADDRESS_ASKED) }
+
+        away(AWAY_MS)
+        waitMovingTheClock { onWhosWatching() }
+        assertFalse(shown(SERVER_ADDRESS_ASKED))
+        assertEquals("alex", c.open())
+    }
+
+    @Test
+    fun change3_C16_theServerAnsweringWhileThePlayerIsOpenWhosWatchingAsItCloses() {
+        val c = bothWithACode()
+        processes += c
+        lateinit var nav: Navigator
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalAppContainer provides c,
+                LocalSignInLauncher provides signIn,
+                LocalAutoCloseGuard provides AutoCloseGuard(),
+            ) {
+                ChinoTheme {
+                    Navigator(AccountPickerScreen()) {
+                        nav = it
+                        WhosWatchingOnceTheServerAnswers(it)
+                        CurrentScreen()
+                    }
+                }
+            }
+        }
+        openAlexWithoutTheServer()
+        compose.runOnUiThread { nav.push(PlayerScreen(itemId = "film")) }
+        compose.waitForIdle()
+
+        // The server answers while the player is open: it stays open.
+        server.down = false
+        assertEquals(Reach.Reachable, runBlocking { c.serverReach.check() })
+        compose.waitForIdle()
+        assertEquals(PLAYING_IS_NOT_AWAY, nav.lastItem is PlayerScreen)
+
+        // Closed with Back: who's watching.
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitMovingTheClock { onWhosWatching() }
+        assertEquals("alex", c.open())
+    }
+
+    private companion object {
+        const val CHANGE_SERVER = "Change server"
+        const val SERVER_ADDRESS_ASKED = "Enter the address of your Chino server."
     }
 }

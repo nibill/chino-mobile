@@ -48,11 +48,32 @@ class WhosWatchingServer {
     /** The accounts `GET /api/v1/me` was asked as. */
     val meAsked = CopyOnWriteArrayList<String?>()
 
+    /** The server can't be reached: every request is cut off before it is
+     *  answered, as a phone without a connection finds it. */
+    @Volatile var down: Boolean = false
+
+    /** How often `/api/config` was asked for while the server was down. */
+    val askedWhileDown = java.util.concurrent.atomic.AtomicInteger()
+
+    /** How many answers with a 2xx the server sent. */
+    val answeredOk = java.util.concurrent.atomic.AtomicInteger()
+
     val web = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path.orEmpty()
                 val id = request.getHeader("Authorization")?.removePrefix("Bearer tok-")
+                if (down) {
+                    if (path == "/api/config") askedWhileDown.incrementAndGet()
+                    // Cut off once the request is read: a custom dispatcher's
+                    // answer is read after the connection opened, so a cut
+                    // at its start would be a 200 without a body.
+                    return MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AFTER_REQUEST)
+                }
+                return answer(path, id, request).also { if (it.status.split(' ').getOrNull(1)?.startsWith("2") == true) answeredOk.incrementAndGet() }
+            }
+
+            private fun answer(path: String, id: String?, request: RecordedRequest): MockResponse {
                 return when {
                     path == "/api/config" -> json("""{"product":"chino","features":{}}""")
                     path == "/api/v1/me" -> {
@@ -84,13 +105,13 @@ class WhosWatchingServer {
 
     /** A phone connected to this server with [ids] on it, the most recent
      *  first, [open] the active one where given. */
-    fun phone(app: Application, vararg ids: String, open: String? = ids.firstOrNull()): AppContainer {
+    fun phone(app: Application, vararg ids: String, open: String? = ids.firstOrNull(), downloads: Boolean = false): AppContainer {
         runBlocking {
             PlatformServerConfigStoreFactory(app).create().save(
                 ServerConfig(baseUrl = web.url("/api/").toString(), issuer = web.url("/auth").toString(), clientId = "chino"),
             )
         }
-        val c = again(app)
+        val c = again(app, downloads)
         runBlocking {
             c.accountStore.snapshotBlocking().accounts.forEach { c.accountStore.remove(it.id) }
             ids.forEachIndexed { i, id -> c.accountStore.addOrUpdate(account(id, lastUsedAt = (ids.size - i).toLong())) }
@@ -99,8 +120,10 @@ class WhosWatchingServer {
         return c
     }
 
-    /** The phone as a new process finds it: its storage as it was left. */
-    fun again(app: Application): AppContainer =
+    /** The phone as a new process finds it: its storage as it was left.
+     *  [downloads]: it keeps downloads, as Android does - and opens on them
+     *  where the server can't be reached. */
+    fun again(app: Application, downloads: Boolean = false): AppContainer =
         AppContainer(
             buildConfig = AppConfig(flavor = AppConfig.Flavor.PROD, apiBaseUrl = "", oidcIssuer = "", oidcClientId = "chino", displayName = "Chino"),
             accountStoreFactory = PlatformAccountStoreFactory(app),
@@ -108,6 +131,7 @@ class WhosWatchingServer {
             settingsStoreFactory = PlatformSettingsStoreFactory(app),
             serverConfigStoreFactory = PlatformServerConfigStoreFactory(app),
             deviceStaticContext = emptyMap(),
+            downloadsPlatform = if (downloads) cloud.nalet.chino.mobile.downloads.AndroidDownloadsPlatform(app) else null,
         )
 
     companion object {

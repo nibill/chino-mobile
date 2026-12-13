@@ -50,4 +50,8 @@ data class AccountStoreBlob(
     /** The app's installation id ([AccountStore.installationId]): made once,
      *  kept through every sign-out and change of server. */
     @SerialName("installation_id") val installationId: String? = null,
+    /** The account that was opened without the server's word on its code
+     *  (change 3.C16), while it is the active one: kept on the device, so
+     *  that a start of the app doesn't lose it. */
+    @SerialName("open_without_its_code") val openWithoutItsCode: String? = null,
 )

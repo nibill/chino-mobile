@@ -45,7 +45,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -173,15 +172,7 @@ class AccountPickerScreen(
 
         val signing = authState is AuthUiState.Signing
         val busy = signing || leaving != null || asking != null
-        // Into the shell on the composition's next frame, so on its thread,
-        // whichever thread the server's answer came back on: the navigator
-        // is the composition's.
-        val shell: () -> Unit = {
-            scope.launch {
-                withFrameNanos { }
-                nav.replaceAll(MainShellScreen(startSection = startSection))
-            }
-        }
+        val shell: () -> Unit = { nav.replaceAll(MainShellScreen(startSection = startSection)) }
 
         BoxWithConstraints(
             modifier = Modifier

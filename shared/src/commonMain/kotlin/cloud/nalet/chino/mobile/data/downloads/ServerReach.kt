@@ -5,6 +5,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -68,6 +69,14 @@ class ServerReach(
     private val _state = MutableStateFlow(Reach.Unknown)
     val state: StateFlow<Reach> = _state.asStateFlow()
 
+    private val _answers = MutableStateFlow(0L)
+
+    /** How many answers the server gave in this process: /api/config looked
+     *  at ([check]) and every request of the app's that had a 2xx. One more
+     *  is the server answering again - after the account lock opened an
+     *  account without the server's word on its code, say (3.C16). */
+    val answers: StateFlow<Long> = _answers.asStateFlow()
+
     private val _features = MutableStateFlow<ServerFeatures?>(null)
 
     /** What the server said it offers the last time it answered; null
@@ -97,6 +106,7 @@ class ServerReach(
             null
         }
         if (doc == null) return set(Reach.Unreachable)
+        answered()
         val features = doc.features ?: ServerFeatures()
         _features.value = features
         _watchlistKinds.value = features.watchlistKinds
@@ -120,6 +130,7 @@ class ServerReach(
 
     /** What another request found: it was answered, or not. */
     fun report(answered: Boolean) {
+        if (answered) answered()
         set(if (answered) Reach.Reachable else Reach.Unreachable)
     }
 
@@ -130,10 +141,15 @@ class ServerReach(
      * True where it was out of reach until now: what waited for it can go.
      */
     fun requestAnswered(): Boolean {
+        answered()
         val was = _state.value
         if (was == Reach.Reachable) return false
         set(Reach.Reachable)
         return was == Reach.Unreachable
+    }
+
+    private fun answered() {
+        _answers.update { it + 1 }
     }
 
     private fun set(r: Reach): Reach {

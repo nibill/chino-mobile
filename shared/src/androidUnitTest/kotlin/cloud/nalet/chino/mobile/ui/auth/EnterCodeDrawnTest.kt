@@ -258,24 +258,29 @@ class EnterCodeDrawnTest {
     @Test
     fun change3_C16_answersInAnyOrderLeaveEachAccountAsItsOwnAnswerSays() {
         // Mia has a code, the phone knows; asked as she is, the server
-        // doesn't answer. Alex's answer comes after hers.
+        // doesn't answer. Alex's answer comes after hers: sent once hers
+        // went, its head a second later, well within the client's wait for
+        // a byte and the 10 seconds a question may take.
         val c = server.phone(app, "alex", "mia")
         runBlocking { c.accountStore.keepLockAndCap("mia", lockSet = true, capped = false) }
-        val alexAnswers = CountDownLatch(1)
+        val miaAnswered = CountDownLatch(1)
         server.me = { id ->
             when (id) {
-                "mia" -> MockResponse().setResponseCode(503)
+                "mia" -> MockResponse().setResponseCode(503).also { miaAnswered.countDown() }
                 else -> {
-                    alexAnswers.await(30, TimeUnit.SECONDS)
-                    null
+                    miaAnswered.await(30, TimeUnit.SECONDS)
+                    WhosWatchingServer.json("""{"sub":"$id","name":"$id","lock":{"set":false}}""").setHeadersDelay(1, TimeUnit.SECONDS)
                 }
             }
         }
+        // The clock moved on a frame at each look only.
+        compose.mainClock.autoAdvance = false
         whosWatching(c)
-        waitFor(NEEDS_THE_SERVER)
-
-        alexAnswers.countDown()
-        compose.waitUntil(30_000) { c.accountStore.snapshotBlocking().accounts.first { it.id == "alex" }.lockSet == false }
+        compose.waitUntil(30_000) {
+            compose.mainClock.advanceTimeByFrame()
+            c.accountStore.snapshotBlocking().accounts.first { it.id == "alex" }.lockSet == false
+        }
+        compose.mainClock.advanceTimeByFrame()
         compose.waitForIdle()
         // Alex's answer leaves Mia dimmed.
         assertTrue(shown(NEEDS_THE_SERVER))

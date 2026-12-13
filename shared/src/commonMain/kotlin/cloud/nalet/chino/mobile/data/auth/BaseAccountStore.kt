@@ -59,6 +59,9 @@ abstract class BaseAccountStore : AccountStore {
     override val activeAccount: Flow<Account?> by lazy {
         blobFlow.map { b -> b.accounts.firstOrNull { it.id == b.activeId } }.distinctUntilChanged()
     }
+    override val openWithoutItsCode: Flow<Boolean> by lazy {
+        blobFlow.map { it.activeOpenWithoutItsCode() }.distinctUntilChanged()
+    }
 
     override suspend fun addOrUpdate(account: Account, setActive: Boolean) = changing.withLock {
         val blob = readBlobBlocking()
@@ -74,6 +77,7 @@ abstract class BaseAccountStore : AccountStore {
         writeBlob(blob.copy(
             accounts = updated,
             activeId = if (setActive) account.id else blob.activeId,
+            openWithoutItsCode = if (setActive) null else blob.openWithoutItsCode,
         ))
     }
 
@@ -84,7 +88,7 @@ abstract class BaseAccountStore : AccountStore {
         // which may be another person's (change 3.C20). Who's watching
         // follows, or sign in where nobody is left.
         val newActive = blob.activeId.takeUnless { it == id }
-        writeBlob(blob.copy(accounts = updated, activeId = newActive))
+        writeBlob(blob.copy(accounts = updated, activeId = newActive, openWithoutItsCode = blob.openWithoutItsCode.takeUnless { it == id }))
     }
 
     override suspend fun keepLockAndCap(id: String, lockSet: Boolean?, capped: Boolean?) = changing.withLock {
@@ -106,24 +110,36 @@ abstract class BaseAccountStore : AccountStore {
         val wasActive = blob.activeId == id
         // Nobody signed in after the account signed in: not the next one,
         // whose name the deleted account's screens would write in.
-        writeBlob(blob.copy(accounts = blob.accounts.filter { it.id != id }, activeId = blob.activeId.takeUnless { wasActive }))
+        writeBlob(blob.copy(
+            accounts = blob.accounts.filter { it.id != id },
+            activeId = blob.activeId.takeUnless { wasActive },
+            openWithoutItsCode = blob.openWithoutItsCode.takeUnless { it == id },
+        ))
         if (wasActive) RemovedAccount.WasActive else RemovedAccount.WasOther
     }
 
-    override suspend fun setActive(id: String) = changing.withLock {
+    override suspend fun setActive(id: String, withoutItsCode: Boolean) = changing.withLock {
         val blob = readBlobBlocking()
         if (blob.accounts.none { it.id == id }) return@withLock
         // Bump lastUsedAt so the picker preserves recency ordering across
         // sessions — most-recent shows leftmost.
         val now = cloud.nalet.chino.mobile.currentTimeMillis()
         val updated = blob.accounts.map { if (it.id == id) it.copy(lastUsedAt = now) else it }
-        writeBlob(blob.copy(accounts = updated, activeId = id))
+        // Opened without its code, or not: what was kept of the account open
+        // until now goes with it.
+        writeBlob(blob.copy(accounts = updated, activeId = id, openWithoutItsCode = id.takeIf { withoutItsCode }))
+    }
+
+    override suspend fun keepOpenWithoutItsCode(id: String) = changing.withLock {
+        val blob = readBlobBlocking()
+        if (blob.activeId != id || blob.accounts.none { it.id == id }) return@withLock
+        writeBlob(blob.copy(openWithoutItsCode = id))
     }
 
     override fun snapshotBlocking(): AccountStore.Snapshot {
         val blob = readBlobBlocking()
         val active = blob.accounts.firstOrNull { it.id == blob.activeId }
-        return AccountStore.Snapshot(accounts = blob.accounts, activeAccount = active)
+        return AccountStore.Snapshot(accounts = blob.accounts, activeAccount = active, openWithoutItsCode = blob.activeOpenWithoutItsCode())
     }
 
     override fun currentAccessTokenBlocking(): String? {
@@ -165,6 +181,10 @@ abstract class BaseAccountStore : AccountStore {
         legacy.clear()
     }
 }
+
+/** Whether the account open now was opened without its code. */
+private fun AccountStoreBlob.activeOpenWithoutItsCode(): Boolean =
+    activeId != null && openWithoutItsCode == activeId && accounts.any { it.id == activeId }
 
 /** An installation id as chino-api takes one: 32 hex digits. */
 private val INSTALLATION_ID = Regex("^[0-9a-f]{32}$")
