@@ -23,6 +23,7 @@ import cafe.adriel.voyager.navigator.CurrentScreen
 import cafe.adriel.voyager.navigator.Navigator
 import cloud.nalet.chino.mobile.App
 import cloud.nalet.chino.mobile.LocalAppContainer
+import cloud.nalet.chino.mobile.data.addons.CONTRIBUTIONS_PATH
 import cloud.nalet.chino.mobile.data.auth.LocalSignInLauncher
 import cloud.nalet.chino.mobile.data.downloads.Reach
 import cloud.nalet.chino.mobile.ui.player.AutoCloseGuard
@@ -542,6 +543,22 @@ class LockStartAndReturnDrawnTest {
         // The next episode starts in the player: by hand or by itself, the
         // player gives its place to one of that title, as it does.
         compose.runOnUiThread { nav.replace(PlayerScreen(itemId = "film-2", fromStart = true)) }
+        waitMovingTheClock { onWhosWatching() }
+        assertEquals("alex", c.open())
+    }
+
+    @Test
+    fun change3_C16_anAddonsAnswerIsTheServersAnswerToo() {
+        val c = bothWithACode()
+        start(c)
+        openAlexWithoutTheServer()
+
+        // The server answers again, its addons' routes alone: the content an
+        // addon's page shows, asked as the page asks it.
+        server.addonsOnly = true
+        server.down = false
+        val answer = runBlocking { c.contributionsHttp.content("$CONTRIBUTIONS_PATH/sample/kept", "tok-alex") }
+        assertEquals(200, answer.status)
         waitMovingTheClock { onWhosWatching() }
         assertEquals("alex", c.open())
     }

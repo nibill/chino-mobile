@@ -419,9 +419,10 @@ class AppContainer(
     val notices: NoticesRepository by lazy { NoticesRepository(chinoApi, appScope) }
 
     /** portal-api's contribution routes on this server's origin, with the
-     *  bearer each call is given and no redirect followed. */
+     *  bearer each call is given and no redirect followed. A 2xx of theirs
+     *  is the server reached, as the API's are ([serverAnswered]). */
     val contributionsHttp: ContributionsHttp by lazy {
-        ContributionsHttp(HttpClientFactory.createContributions(), config.apiBaseUrl) { acceptLanguage(preferredLanguageTags()) }
+        ContributionsHttp(HttpClientFactory.createContributions(onAnswered = ::serverAnswered), config.apiBaseUrl) { acceptLanguage(preferredLanguageTags()) }
     }
 
     /**

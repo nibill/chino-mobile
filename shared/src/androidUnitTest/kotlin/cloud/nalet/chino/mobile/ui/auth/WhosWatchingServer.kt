@@ -6,6 +6,7 @@ import cloud.nalet.chino.mobile.data.AppContainer
 import cloud.nalet.chino.mobile.data.PlatformServerConfigStoreFactory
 import cloud.nalet.chino.mobile.data.PlatformSettingsStoreFactory
 import cloud.nalet.chino.mobile.data.ServerConfig
+import cloud.nalet.chino.mobile.data.addons.CONTRIBUTIONS_PATH
 import cloud.nalet.chino.mobile.data.auth.Account
 import cloud.nalet.chino.mobile.data.auth.PlatformAccountStoreFactory
 import cloud.nalet.chino.mobile.data.auth.PlatformTokenStoreFactory
@@ -20,7 +21,8 @@ import java.util.concurrent.CopyOnWriteArrayList
  * chino-api for the tests of who's watching and the account lock: a
  * MockWebServer that answers `/api/config`, `GET /api/v1/me` for each
  * account by its bearer (`tok-<id>`), and the lock's routes as the test
- * says ([check], [change]); everything else 404. Every lock request is kept
+ * says ([check], [change]), an addon's content and actions with an empty
+ * one; everything else 404. Every lock request is kept
  * in [lockRequests], its body with it. The accounts are invented.
  */
 class WhosWatchingServer {
@@ -52,6 +54,10 @@ class WhosWatchingServer {
      *  answered, as a phone without a connection finds it. */
     @Volatile var down: Boolean = false
 
+    /** The server answers its addons' routes alone (under
+     *  [CONTRIBUTIONS_PATH]): every other request is cut off, as with [down]. */
+    @Volatile var addonsOnly: Boolean = false
+
     /** How often `/api/config` was asked for while the server was down. */
     val askedWhileDown = java.util.concurrent.atomic.AtomicInteger()
 
@@ -63,7 +69,7 @@ class WhosWatchingServer {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path.orEmpty()
                 val id = request.getHeader("Authorization")?.removePrefix("Bearer tok-")
-                if (down) {
+                if (down || (addonsOnly && !path.startsWith("$CONTRIBUTIONS_PATH/"))) {
                     if (path == "/api/config") askedWhileDown.incrementAndGet()
                     // Cut off once the request is read: a custom dispatcher's
                     // answer is read after the connection opened, so a cut
@@ -98,6 +104,8 @@ class WhosWatchingServer {
                         lockRequests += Triple(id, path, body)
                         change(id.orEmpty(), body)
                     }
+                    // An addon's content, and its actions: an empty one.
+                    path.startsWith("$CONTRIBUTIONS_PATH/") -> json("{}")
                     else -> MockResponse().setResponseCode(404)
                 }
             }

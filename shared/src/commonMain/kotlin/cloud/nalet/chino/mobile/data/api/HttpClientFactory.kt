@@ -131,11 +131,16 @@ internal expect fun HttpClientEngineConfig.shareConnections()
 internal expect fun HttpClientEngineConfig.followNoRedirects()
 
 /** How the contributions client talks, whatever its engine: no redirect
- *  followed, and every status an answer ([HttpClientFactory.createContributions]). */
-internal fun HttpClientConfig<*>.contributionsClient() {
+ *  followed, and every status an answer ([HttpClientFactory.createContributions]).
+ *  Every 2xx answer is the server reached ([onAnswered]), as the API
+ *  client's are. */
+internal fun HttpClientConfig<*>.contributionsClient(onAnswered: () -> Unit = {}) {
     followRedirects = false
     expectSuccess = false
     apiTimeouts()
+    HttpResponseValidator {
+        validateResponse { response -> if (response.status.isSuccess()) onAnswered() }
+    }
 }
 
 /**
@@ -202,14 +207,15 @@ object HttpClientFactory {
      * ([cloud.nalet.chino.mobile.data.addons.ContributionsHttp]): it carries
      * the bearer each call is given and nothing of its own, follows no
      * redirect - neither Ktor's nor the engine's own - and throws on no
-     * status: a 3xx, a 4xx and a 5xx are answers the caller reads.
+     * status: a 3xx, a 4xx and a 5xx are answers the caller reads. Every
+     * 2xx is the server reached ([onAnswered]), as with [create].
      */
-    fun createContributions(): HttpClient = HttpClient {
+    fun createContributions(onAnswered: () -> Unit = {}): HttpClient = HttpClient {
         engine {
             shareConnections()
             followNoRedirects()
         }
-        contributionsClient()
+        contributionsClient(onAnswered)
     }
 
     /** Unauthenticated client used by [cloud.nalet.chino.mobile.data.auth.OidcDeviceClient]
