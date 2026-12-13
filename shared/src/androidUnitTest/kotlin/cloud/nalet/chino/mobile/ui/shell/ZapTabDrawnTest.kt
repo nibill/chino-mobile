@@ -82,19 +82,20 @@ class ZapTabDrawnTest {
     /** The server can't be reached: every request cut off, unanswered. */
     @Volatile private var down = false
 
-    /** How many answers with a 2xx the server sent. */
+    /** How many answers with a 2xx the server sent. A request cut off is
+     *  none: its response carries a 200 it never sends. */
     private val answeredOk = java.util.concurrent.atomic.AtomicInteger()
 
     private val web = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                if (down) return MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AFTER_REQUEST)
                 val path = request.path.orEmpty()
                 return answer(path).also { if (it.status.split(' ').getOrNull(1)?.startsWith("2") == true) answeredOk.incrementAndGet() }
             }
 
             private fun answer(path: String): MockResponse {
                 return when {
-                    down -> MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AFTER_REQUEST)
                     path == "/api/config" -> json("""{"product":"chino","features":{}}""")
                     path.startsWith("/api/v1/items?") -> json("""{"items":[$film]}""")
                     path == "/api/v1/items/m1" -> json(
