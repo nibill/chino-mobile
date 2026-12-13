@@ -13,8 +13,8 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import cafe.adriel.voyager.navigator.CurrentScreen
@@ -32,12 +32,9 @@ import cloud.nalet.chino.mobile.data.auth.PlatformTokenStoreFactory
 import cloud.nalet.chino.mobile.data.auth.SignInLauncher
 import cloud.nalet.chino.mobile.data.auth.SignInResult
 import cloud.nalet.chino.mobile.data.downloads.Reach
-import cloud.nalet.chino.mobile.ui.components.platformHasSystemBack
-import cloud.nalet.chino.mobile.ui.home.ZAP_ENTRY
 import cloud.nalet.chino.mobile.ui.player.AutoCloseGuard
 import cloud.nalet.chino.mobile.ui.player.LocalAutoCloseGuard
 import cloud.nalet.chino.mobile.ui.theme.ChinoTheme
-import cloud.nalet.chino.mobile.ui.zap.ZapScreen
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -56,11 +53,11 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * Zap from home on a phone (the specification, chino, figure 4.6 and section
- * 10.4; changes 4.C16 and 10.C1): its entry under home's hero where the tabs
- * are, none among the tabs, zap a screen of its own over the bar and the tabs
- * or the rail, and back where it was opened; zap in the rail where the rail
- * is; and no zap while the server can't be reached (10.C21).
+ * Zap, the fifth tab on a phone and the rail's fifth item (the specification,
+ * chino, sections 2.4.1 and 10.4; changes 2.C3 and 10.C1), as the web has it
+ * on a phone: current while it shows, under the bar and over the tabs, and
+ * back from it as from the other tabs. Home has no entry for it. While the
+ * server can't be reached zap isn't offered (10.C21).
  *
  * The shell is drawn whole against a server stood up in the test, which
  * answers home's rows with one invented film and nothing else.
@@ -68,7 +65,7 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h780dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class ZapFromHomeDrawnTest {
+class ZapTabDrawnTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
@@ -79,11 +76,15 @@ class ZapFromHomeDrawnTest {
 
     private val film = """{"id":"m1","title":"Harbour Lights","type":"movie","year":2012}"""
 
+    /** The server can't be reached: every request cut off, unanswered. */
+    @Volatile private var down = false
+
     private val web = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path.orEmpty()
                 return when {
+                    down -> MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AFTER_REQUEST)
                     path == "/api/config" -> json("""{"product":"chino","features":{}}""")
                     path.startsWith("/api/v1/items?") -> json("""{"items":[$film]}""")
                     path == "/api/v1/items/m1" -> json(
@@ -160,101 +161,110 @@ class ZapFromHomeDrawnTest {
         .sortedBy { it.boundsInRoot.left + it.boundsInRoot.top }
         .map { it.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: "?" }
 
-    private val entry = hasText(ZAP_ENTRY) and hasClickAction()
+    private fun tab(name: String) = compose.onNode(isTab and hasContentDescription(name))
 
-    private fun entries() = compose.onAllNodes(entry).fetchSemanticsNodes()
+    private val avatar = hasContentDescription(", user menu", substring = true) and hasClickAction()
 
+    /** Zap's page: its card's words, as it tunes in or finds nothing. */
+    private fun zapShows() = shows("Tuning in…") || shows("Nothing to zap right now")
+
+    private fun zapPage() = compose.onAllNodes(hasText("Tuning in…") or hasText("Nothing to zap right now"), useUnmergedTree = true)
+        .fetchSemanticsNodes().single().boundsInRoot
     private fun back() {
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
     }
 
     @Test
-    fun change10_C1_theTabsHaveNoZap() {
+    fun change10_C1_zapIsTheFifthTab() {
         shell()
-        assertTrue("zap" !in tabs(), "the tabs ${tabs()}")
-        assertEquals(listOf("home", "movies", "shows", "watchlist"), tabs().take(4))
+        assertEquals(listOf("home", "movies", "shows", "watchlist", "zap"), tabs())
     }
 
     @Test
-    fun change4_C16_theEntryStandsUnderTheHero() {
+    fun change4_C16_homeHasNoZapEntry() {
         shell()
-        compose.waitUntil(20_000) { shows("see details") && entries().isNotEmpty() }
-        val hero = compose.onNode(hasText("see details") and hasClickAction()).fetchSemanticsNode().boundsInRoot
-        val zap = entries().single().boundsInRoot
-        val row = compose.onNode(hasText("Recently added — Movies")).fetchSemanticsNode().boundsInRoot
-        assertTrue(hero.bottom <= zap.top && zap.bottom <= row.top, "the hero $hero, zap $zap, the row $row")
-        // Across the page between its 16 dp gutters, and a finger high.
-        val page = compose.onRoot().fetchSemanticsNode().boundsInRoot
-        assertEquals(16 * 2f, zap.left - page.left, 1f)
-        assertEquals(16 * 2f, page.right - zap.right, 1f)
-        assertTrue(zap.height >= 48 * 2, "zap $zap")
+        compose.waitUntil(20_000) { shows("see details") }
+        compose.onAllNodes(hasText("zap") and hasClickAction()).assertCountEquals(0)
     }
 
     @Test
-    fun change4_C16_withoutAHeroTheEntryComesFirst() {
-        trailer = false
+    fun change10_C1_zapShowsUnderTheBarAndOverTheTabsAndIsTheCurrentTab() {
         shell()
-        compose.waitUntil(20_000) { entries().isNotEmpty() }
-        assertTrue(!shows("see details"), "no hero")
-        val zap = entries().single().boundsInRoot
-        val row = compose.onNode(hasText("Recently added — Movies")).fetchSemanticsNode().boundsInRoot
-        assertTrue(zap.bottom <= row.top, "zap $zap before the row $row")
-    }
+        tab("zap").performClick()
+        compose.waitUntil(10_000) { zapShows() }
 
-    @Test
-    fun change10_C1_zapCoversTheBarAndTheTabsAndBackReturnsHome() {
-        shell()
-        compose.waitUntil(20_000) { entries().isNotEmpty() }
-        compose.onNode(entry).performClick()
-        compose.waitForIdle()
-        assertIs<ZapScreen>(nav.lastItem)
-        // Nothing of the frame: no tab, no avatar, no search field.
-        compose.onAllNodes(isTab).assertCountEquals(0)
-        compose.onAllNodes(hasContentDescription(", user menu", substring = true)).assertCountEquals(0)
-        compose.onAllNodes(hasText("Search movies, shows…")).assertCountEquals(0)
-        // Android has its own Back: zap draws none.
-        compose.onAllNodes(hasContentDescription("back")).assertCountEquals(0)
-
-        back()
+        // In the frame: the shell's one screen, the bar and the tabs stay.
+        assertEquals(1, nav.size)
         assertIs<MainShellScreen>(nav.lastItem)
-        compose.onNode(isTab and hasContentDescription(Section.Home.said)).assertIsSelected()
-        compose.waitUntil(20_000) { entries().isNotEmpty() }
+        tab("zap").assertIsSelected()
+        compose.onAllNodes(isTab and isSelected()).assertCountEquals(1)
+        val bar = compose.onNode(avatar).fetchSemanticsNode().boundsInRoot
+        val tabs = compose.onNode(isTab and hasContentDescription("zap")).fetchSemanticsNode().boundsInRoot
+        val page = zapPage()
+        assertTrue(bar.bottom <= page.top && page.bottom <= tabs.top, "the bar $bar, zap $page, the tabs $tabs")
+
+        // Another tab: zap goes, as any tab's view does.
+        tab("movies").performClick()
+        compose.waitForIdle()
+        tab("movies").assertIsSelected()
+        assertTrue(!zapShows(), "zap has gone")
+    }
+
+    @Test
+    fun change10_C1_backFromZapIsAsBackFromAnotherTab() {
+        shell()
+        tab("zap").performClick()
+        compose.waitUntil(10_000) { zapShows() }
+        back()
+        // The shell's own screen is the last: Back leaves the app from zap,
+        // as from movies (the next test).
+        assertEquals(1, nav.size)
+        assertTrue(compose.activity.isFinishing, "the app goes, as from a tab")
+    }
+
+    @Test
+    fun change10_C1_backFromAnotherTabLeavesTheAppToo() {
+        shell()
+        tab("movies").performClick()
+        compose.waitForIdle()
+        back()
+        assertEquals(1, nav.size)
+        assertTrue(compose.activity.isFinishing, "the app goes from a tab")
     }
 
     @Test
     @Config(qualifiers = "w780dp-h360dp-land-xhdpi")
-    fun change10_C1_sidewaysTheRailOpensZapAndHomeHasNoEntry() {
+    fun change10_C1_sidewaysZapIsInTheRailAndShowsBesideIt() {
         shell()
-        assertTrue(entries().isEmpty(), "no entry beside the rail")
-        compose.onNode(isTab and hasContentDescription(Section.Movies.label)).performScrollTo().performClick()
-        // The rail scrolls where the phone is too low for all its items.
         compose.onNode(isTab and hasContentDescription(Section.Zap.label)).performScrollTo().performClick()
-        compose.waitForIdle()
-        assertIs<ZapScreen>(nav.lastItem)
-        compose.onAllNodes(isTab).assertCountEquals(0)
-        back()
-        compose.onNode(isTab and hasContentDescription(Section.Movies.label)).assertIsSelected()
+        compose.waitUntil(10_000) { zapShows() }
+        assertEquals(1, nav.size)
+        compose.onNode(isTab and hasContentDescription(Section.Zap.label)).assertIsSelected()
     }
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
-    fun change10_C1_onATabletTooZapIsInTheRailAndCoversIt() {
+    fun change10_C1_onATabletZapIsInTheRailAndShowsBesideIt() {
         shell()
-        assertTrue(entries().isEmpty(), "no entry beside the rail")
+        assertEquals(listOf("Home", "Movies", "Shows", "Watchlist", "Zap", "Settings"), tabs())
         compose.onNode(isTab and hasContentDescription(Section.Zap.label)).performClick()
-        compose.waitForIdle()
-        assertIs<ZapScreen>(nav.lastItem)
-        compose.onAllNodes(isTab).assertCountEquals(0)
+        compose.waitUntil(10_000) { zapShows() }
+        assertEquals(1, nav.size)
+        compose.onNode(isTab and hasContentDescription(Section.Zap.label)).assertIsSelected()
     }
 
     @Test
-    fun change10_C21_withoutTheServerHomeHasNoEntry() {
+    fun change10_C21_withoutTheServerTheTabsHaveNoZap() {
         val c = shell()
-        compose.waitUntil(20_000) { entries().isNotEmpty() }
+        down = true
         c.serverReach.report(answered = false)
-        compose.waitUntil(10_000) { c.serverReach.state.value == Reach.Unreachable }
-        compose.waitUntil(10_000) { entries().isEmpty() }
+        compose.waitUntil(10_000) { "zap" !in tabs() }
+        assertEquals(listOf("home", "movies", "shows", "watchlist"), tabs())
+        // Back, the server answers: zap again.
+        down = false
+        compose.runOnIdle { kotlinx.coroutines.runBlocking { c.serverReach.check() } }
+        compose.waitUntil(10_000) { "zap" in tabs() }
     }
 
     @Test
@@ -262,38 +272,22 @@ class ZapFromHomeDrawnTest {
     fun change10_C21_withoutTheServerTheRailHasNoZap() {
         val c = shell()
         assertTrue("Zap" in tabs(), "the rail ${tabs()}")
+        down = true
         c.serverReach.report(answered = false)
         compose.waitUntil(10_000) { "Zap" !in tabs() }
     }
 
     @Test
-    fun change10_C1_whereThePhoneHasNoBackZapDrawsItsOwn() {
-        assertTrue(platformHasSystemBack, "Android has a Back of its own")
-        shell()
-        compose.runOnIdle { nav.push(ZapScreen(drawsBack = true)) }
+    fun change10_C21_theServerGoneWhileZapShowsZapStaysUntilAnotherTabOpens() {
+        val c = shell()
+        tab("zap").performClick()
+        compose.waitUntil(10_000) { zapShows() }
+        down = true
+        c.serverReach.report(answered = false)
         compose.waitForIdle()
-        val arrow = compose.onNode(hasContentDescription("back") and hasClickAction())
-        val at = arrow.fetchSemanticsNode()
-        assertEquals(Role.Button, at.config[SemanticsProperties.Role])
-        // 48 dp to touch, at the top left, clear of the status bar.
-        assertEquals(48 * 2f, at.boundsInRoot.width, 1f)
-        assertEquals(48 * 2f, at.boundsInRoot.height, 1f)
-        assertTrue(at.boundsInRoot.left <= 8 * 2 && at.boundsInRoot.top <= 8 * 2 + 24 * 2, "${at.boundsInRoot}")
-        // Clear of the status bar, 24 dp, and of the camera's cutout at the
-        // left, 32 dp, as a phone with them gives them.
-        val bars = androidx.core.view.WindowInsetsCompat.Builder()
-            .setInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars(), androidx.core.graphics.Insets.of(0, 24 * 2, 0, 0))
-            .setInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout(), androidx.core.graphics.Insets.of(32 * 2, 0, 0, 0))
-            .build()
-        compose.runOnUiThread {
-            val view = (compose.onRoot().fetchSemanticsNode().root as androidx.compose.ui.platform.ViewRootForTest).view
-            androidx.core.view.ViewCompat.dispatchApplyWindowInsets(view, bars)
-        }
-        compose.waitForIdle()
-        val clear = arrow.fetchSemanticsNode().boundsInRoot
-        assertTrue(clear.top >= 24 * 2 && clear.left >= 32 * 2, "the arrow $clear clear of the status bar and the cutout")
-        arrow.performClick()
-        compose.waitForIdle()
-        assertIs<MainShellScreen>(nav.lastItem)
+        // Not taken from under the person: zap stays, and its tab with it.
+        tab("zap").assertIsSelected()
+        tab("home").performClick()
+        compose.waitUntil(10_000) { "zap" !in tabs() }
     }
 }

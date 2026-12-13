@@ -33,9 +33,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -70,53 +67,23 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.core.screen.ScreenKey
-import cafe.adriel.voyager.core.screen.uniqueScreenKey
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cloud.nalet.chino.mobile.LocalAppContainer
 import cloud.nalet.chino.mobile.data.model.Item
-import cloud.nalet.chino.mobile.ui.components.platformHasSystemBack
 import cloud.nalet.chino.mobile.ui.player.PlayerScreen
 import coil3.compose.AsyncImage
-import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.Bookmark
 import com.composables.icons.lucide.BookmarkFilled
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Maximize
 import com.composables.icons.lucide.Zap
 
-
-/** Zap's way back where the platform has none (iOS): the app's back arrow on
- *  the design system's icon button, a 42 dp square in its 48 dp to touch,
- *  clear of the notch and the status bar; named "back" for a screen reader. */
-@Composable
-internal fun ZapBack(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Start))
-            .padding(4.dp)
-            .size(48.dp)
-            .clickable(role = Role.Button, onClick = onBack)
-            .semantics { contentDescription = ZAP_BACK },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(modifier = Modifier.size(42.dp).background(ChinoSurfaceHi), contentAlignment = Alignment.Center) {
-            Icon(imageVector = Lucide.ArrowLeft, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-        }
-    }
-}
-
-/** The way back's name for a screen reader. */
-internal const val ZAP_BACK = "back"
 
 /**
  * Mobile Zap discovery — a full-bleed vertical reels pager (web flavour, no
@@ -132,62 +99,52 @@ internal const val ZAP_BACK = "back"
  * telemetry, queue refill, next-card prewarm). The next page is prewarmed and
  * rendered (distance<=1) so it's warm before the user swipes to it.
  *
- * A screen of its own, over the bar and the tabs or the rail, opened from
- * home's entry or the rail; back returns to where it was opened (10.C1).
+ * The shell's fifth view, under its bar and over its tabs or beside its
+ * rail (10.C1): back from it is as back from the other tabs.
  */
-class ZapScreen(
-    /** Its own way back, where the platform has none (iOS). */
-    private val drawsBack: Boolean = !platformHasSystemBack,
-) : Screen {
-    override val key: ScreenKey = uniqueScreenKey
+@Composable
+fun ZapSection() {
+    val container = LocalAppContainer.current
+    val nav = LocalNavigator.currentOrThrow
+    val model = remember { ZapScreenModel(container) }
+    val state by model.state.collectAsState()
 
-    @Composable
-    override fun Content() {
-        val container = LocalAppContainer.current
-        val nav = LocalNavigator.currentOrThrow
-        val model = remember { ZapScreenModel(container) }
-        val state by model.state.collectAsState()
+    // This ScreenModel is created with remember{} (not rememberScreenModel),
+    // so Voyager never calls onDispose — fire session-end + final dwell when
+    // zap leaves composition (another tab, or the player over it).
+    DisposableEffect(Unit) { onDispose { model.closeSession() } }
+    // Back in the foreground - after a night, its cards' token may be
+    // past its 6 h: re-signed (ZapScreenModel.onResume).
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.onResume() }
 
-        // This ScreenModel is created with remember{} (not rememberScreenModel),
-        // so Voyager never calls onDispose — fire session-end + final dwell when
-        // zap leaves composition (back, or the player over it).
-        DisposableEffect(Unit) { onDispose { model.closeSession() } }
-        // Back in the foreground - after a night, its cards' token may be
-        // past its 6 h: re-signed (ZapScreenModel.onResume).
-        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.onResume() }
+    // Reels feed = portrait on a phone, where the card turned sideways is
+    // too short for its overlay; a large screen turns freely and the card
+    // lays out for it. Locked while Zap is on screen, restored on exit.
+    ZapPortraitLock()
 
-        // Reels feed = portrait on a phone, where the card turned sideways is
-        // too short for its overlay; a large screen turns freely and the card
-        // lays out for it. Locked while Zap is on screen, restored on exit.
-        ZapPortraitLock()
+    // Saved = in the watchlist, the one every screen shares: a Save shows
+    // at once, here and on Detail, and a title saved elsewhere shows saved.
+    val watchlist by model.watchlist.collectAsState()
 
-        // Saved = in the watchlist, the one every screen shares: a Save shows
-        // at once, here and on Detail, and a title saved elsewhere shows saved.
-        val watchlist by model.watchlist.collectAsState()
-
-        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-            when (val s = state) {
-                ZapUiState.Loading -> ZapMessage("Tuning in…", spinner = true)
-                // What is true, and nothing it can't keep: no step the
-                // viewer may not have, no word of the server's own work.
-                ZapUiState.Empty -> ZapMessage("Nothing to zap right now")
-                is ZapUiState.Active -> ZapPager(
-                    cards = s.cards,
-                    isSaved = { it in watchlist },
-                    onPageSettled = model::onPageSettled,
-                    onPositionUpdate = model::onPositionUpdate,
-                    onComplete = model::onComplete,
-                    onSaveToggle = model::onSaveToggle,
-                    onExpand = { index ->
-                        model.onExpand(index)?.let { (itemId, resumeSec) ->
-                            nav.push(PlayerScreen(itemId = itemId, fromStart = false, resumeSec = resumeSec))
-                        }
-                    },
-                )
-            }
-            // iOS has no Back of its own: zap's way back to where it was
-            // opened, over the card's top left.
-            if (drawsBack) ZapBack(onBack = { nav.pop() }, modifier = Modifier.align(Alignment.TopStart))
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        when (val s = state) {
+            ZapUiState.Loading -> ZapMessage("Tuning in…", spinner = true)
+            // What is true, and nothing it can't keep: no step the
+            // viewer may not have, no word of the server's own work.
+            ZapUiState.Empty -> ZapMessage("Nothing to zap right now")
+            is ZapUiState.Active -> ZapPager(
+                cards = s.cards,
+                isSaved = { it in watchlist },
+                onPageSettled = model::onPageSettled,
+                onPositionUpdate = model::onPositionUpdate,
+                onComplete = model::onComplete,
+                onSaveToggle = model::onSaveToggle,
+                onExpand = { index ->
+                    model.onExpand(index)?.let { (itemId, resumeSec) ->
+                        nav.push(PlayerScreen(itemId = itemId, fromStart = false, resumeSec = resumeSec))
+                    }
+                },
+            )
         }
     }
 }

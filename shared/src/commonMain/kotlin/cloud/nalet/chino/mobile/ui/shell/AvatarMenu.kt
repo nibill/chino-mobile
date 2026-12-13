@@ -95,6 +95,7 @@ import cloud.nalet.chino.mobile.ui.theme.ChinoMono
 import cloud.nalet.chino.mobile.ui.theme.ChinoMuted
 import cloud.nalet.chino.mobile.ui.theme.ChinoSurface
 import cloud.nalet.chino.mobile.ui.theme.ChinoSurfaceHi
+import com.composables.icons.lucide.Download
 import com.composables.icons.lucide.LogOut
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Settings
@@ -103,7 +104,8 @@ import com.composables.icons.lucide.User
 /*
  * The avatar in the top bar and the menu under it (the specification, chino,
  * figure 2.7 and section 2.4.1; change 2.C1), drawn as the design system's
- * user menu is for a touch screen: who is signed in, account and settings,
+ * user menu is for a touch screen: who is signed in, account, the downloads
+ * where the phone keeps them, and settings,
  * the pages the server's addons offer in a group of their own (19.5.5), and
  * sign out last, set apart under a rule.
  *
@@ -124,6 +126,7 @@ internal const val MENU_COLLAPSED = "collapsed"
 
 /** The words of the menu's items (2.8). */
 internal const val MENU_ACCOUNT = "account"
+internal const val MENU_DOWNLOADS = "downloads"
 internal const val MENU_SETTINGS = "settings"
 internal const val MENU_SIGN_OUT = "sign out"
 
@@ -140,6 +143,8 @@ internal fun AvatarMenu(
     pages: List<Contribution>,
     onAccount: () -> Unit,
     onSettings: () -> Unit,
+    /** Opens the downloads, under account; null where the menu has none. */
+    onDownloads: (() -> Unit)? = null,
     onPage: (Contribution) -> Unit,
     onSignOut: () -> Unit,
     signOutEnabled: Boolean = true,
@@ -211,6 +216,7 @@ internal fun AvatarMenu(
                     WhoIsSignedIn(displayName, email)
                     MenuGroup {
                         MenuItem(Lucide.User, MENU_ACCOUNT, onClick = { open = false; onAccount() })
+                        if (onDownloads != null) MenuItem(Lucide.Download, MENU_DOWNLOADS, onClick = { open = false; onDownloads() })
                         MenuItem(Lucide.Settings, MENU_SETTINGS, onClick = { open = false; onSettings() })
                     }
                     if (pages.isNotEmpty()) {

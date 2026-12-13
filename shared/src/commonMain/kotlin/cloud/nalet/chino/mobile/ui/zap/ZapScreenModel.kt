@@ -46,7 +46,7 @@ sealed interface ZapUiState {
 /**
  * Orchestrates the mobile Zap reels feed. Owns the feed (ZapFeed), the
  * preference vector (ZapPreferences), and the zap_* telemetry funnel; the
- * ZapScreen owns the VerticalPager + per-card preview players and consumes
+ * ZapSection owns the VerticalPager + per-card preview players and consumes
  * [state].cards. Builds the per-card master.m3u8 URL the same way the full
  * PlayerScreen does ($base/v1/items/{id}/play/master.m3u8?stream=&caps=&q=).
  *
@@ -175,7 +175,7 @@ class ZapScreenModel(
     }
 
     /**
-     * Called by ZapScreen whenever the pager settles on a new page. Drives the
+     * Called by ZapSection whenever the pager settles on a new page. Drives the
      * whole funnel: classify the card we just left (dwell → skip_fast/skip/
      * dwell), bump prefs, fire telemetry, top the queue up, fire the new
      * card's impression, resolve its detail features, and prewarm the next.
@@ -394,7 +394,7 @@ class ZapScreenModel(
     /** Final dwell + session close so the funnel is complete. Idempotent and
      *  public because this ScreenModel is created with `remember {}` (not
      *  Voyager's rememberScreenModel), so Voyager never calls [onDispose] —
-     *  ZapScreen drives this from a DisposableEffect when the tab is left. */
+     *  ZapSection drives this from a DisposableEffect when the tab is left. */
     fun closeSession() {
         if (closed) return
         closed = true

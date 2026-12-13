@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -109,7 +110,7 @@ import cloud.nalet.chino.mobile.ui.player.PlayerScreen
 import cloud.nalet.chino.mobile.ui.profile.ProfileScreen
 import cloud.nalet.chino.mobile.ui.settings.SettingsSection
 import cloud.nalet.chino.mobile.ui.zap.InstallZapPrefetcher
-import cloud.nalet.chino.mobile.ui.zap.ZapScreen
+import cloud.nalet.chino.mobile.ui.zap.ZapSection
 import cloud.nalet.chino.mobile.ui.zap.ZapAppStartWarm
 import cloud.nalet.chino.mobile.ui.components.SystemBackHandler
 import cloud.nalet.chino.mobile.ui.theme.ChinoMono
@@ -190,7 +191,8 @@ class MainShellScreen(
         // Saveable, as the tab is: back from a title opened from the
         // results, the search is as it was.
         var searchQuery by rememberSaveable { mutableStateOf("") }
-        // Where settings goes back to: the view it was opened from (2.C3).
+        // Where settings and the downloads go back to: the view they were
+        // opened from (2.C3).
         var returnTo by rememberSaveable { mutableStateOf(Section.Home) }
         // The field opened with the search icon on a phone (2.C3).
         var searching by rememberSaveable { mutableStateOf(false) }
@@ -243,10 +245,6 @@ class MainShellScreen(
             }
         }
         val tabStates = rememberSaveableStateHolder()
-        // Zap is a screen of its own, over the bar and the tabs or the rail;
-        // back returns here (10.C1).
-        val nav = LocalNavigator.currentOrThrow
-        val openZap: () -> Unit = { nav.push(ZapScreen()) }
         BoxWithConstraints(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             val isWide = maxWidth >= 600.dp
             // #150: lets a Home rail's "See all" tile switch the active
@@ -258,26 +256,32 @@ class MainShellScreen(
                     else -> section = Section.Home
                 }
             }
-            // Settings on a phone held upright: a screen in the frame, with a
-            // back arrow and its name in place of the bar, the tabs staying
-            // with none of them current (2.C3). The back arrow and the
-            // phone's Back go back to where it was opened. Where the rail
-            // is, settings stays the gear at its foot.
-            val settingsScreen = !isWide && view.section == Section.Settings && !view.showsResults
+            // Settings and the downloads on a phone held upright: a screen in
+            // the frame, with a back arrow and its name in place of the bar,
+            // the tabs staying with none of them current (2.C3). The back
+            // arrow and the phone's Back go back to where it was opened.
+            // Where the rail is, settings stays the gear at its foot, and the
+            // downloads a view with the bar over it.
+            val backBarTitle = when (view.section) {
+                Section.Settings -> SETTINGS_TITLE
+                Section.Downloads -> DOWNLOADS_TITLE
+                else -> null
+            }?.takeIf { !isWide && !view.showsResults }
             // The field open across a phone's bar: its back arrow and the
             // phone's Back close it (2.C3, figure 9.6).
             val fieldOpen = !isWide && view.fieldOpen
-            SystemBackHandler(enabled = settingsScreen || fieldOpen) { onInput(ShellInput.Back) }
+            SystemBackHandler(enabled = backBarTitle != null || fieldOpen) { onInput(ShellInput.Back) }
             ShellLayout(
                 isWide = isWide,
                 currentTab = view.currentTab,
-                onChange = { if (it == Section.Zap) openZap() else onInput(ShellInput.Tab(it)) },
+                onChange = { onInput(ShellInput.Tab(it)) },
                 searchQuery = searchQuery,
                 onSearchChange = { onInput(ShellInput.Typed(it)) },
                 onSearchClear = { onInput(ShellInput.Clear) },
                 searchFocus = searchFocus,
                 onSettings = { onInput(ShellInput.Tab(Section.Settings)) },
-                settingsBack = if (settingsScreen) ({ onInput(ShellInput.Back) }) else null,
+                onDownloads = { onInput(ShellInput.Tab(Section.Downloads)) },
+                backBar = backBarTitle?.let { it to { onInput(ShellInput.Back) } },
                 fieldOpen = fieldOpen,
                 // The field's state as it is at the moment it is asked: in the
                 // press that opens or closes it, before the bar is drawn again.
@@ -287,9 +291,7 @@ class MainShellScreen(
                 onHome = { onInput(ShellInput.Tab(Section.Home)) },
                 searchIconFocus = searchIconFocus,
             ) {
-                // Zap's entry on home where the tabs are, which have no zap;
-                // where the rail is, zap is in it.
-                SectionContent(this@MainShellScreen, view, tabStates, container, onNavigateToSection, onZap = openZap.takeIf { !isWide })
+                SectionContent(this@MainShellScreen, view, tabStates, container, onNavigateToSection)
             }
         }
     }
@@ -305,8 +307,6 @@ private fun SectionContent(
     tabStates: SaveableStateHolder,
     container: cloud.nalet.chino.mobile.data.AppContainer,
     onNavigateToSection: (String) -> Unit,
-    /** Opens zap from home's entry; null where home has none. */
-    onZap: (() -> Unit)?,
 ) {
     val nav = LocalNavigator.currentOrThrow
     val onItemSelected: (String) -> Unit = { id -> nav.push(DetailScreen(id)) }
@@ -325,8 +325,7 @@ private fun SectionContent(
         return
     }
     when (view.section) {
-        // Zap is never a tab's page: it opens over the shell.
-        Section.Home, Section.Zap -> tabStates.SaveableStateProvider(Section.Home.name) {
+        Section.Home -> tabStates.SaveableStateProvider(Section.Home.name) {
             HomeSection(
                 container,
                 onItemSelected = onItemSelected,
@@ -334,9 +333,12 @@ private fun SectionContent(
                 onNavigateToSection = onNavigateToSection,
                 // The hero title's trailer, in the player's extra mode.
                 onPlayTrailer = { id, extraId -> nav.push(PlayerScreen(itemId = id, extraId = extraId)) },
-                onZap = onZap,
             )
         }
+        // Zap in the frame, under the bar and over the tabs or beside the
+        // rail (10.C1); not kept as the others are: it starts a new session
+        // each time it shows.
+        Section.Zap -> ZapSection()
         Section.Movies -> tabStates.SaveableStateProvider(Section.Movies.name) {
             cloud.nalet.chino.mobile.ui.browse.BrowseSection(
                 container = container,
@@ -388,29 +390,44 @@ enum class Section(val label: String, val icon: ImageVector, val said: String) {
     // Watchlist — the cross-platform hub of per-list poster shelves.
     Watchlist("Watchlist", Lucide.Bookmark, "watchlist"),
     // Zap — the vertical reels. Lucide Zap glyph matches chino-web's
-    // ZapSection icon. In the rail alone, never among the tabs at the foot,
-    // and never current: it opens over the frame (10.C1).
+    // ZapSection icon. The fifth tab and the rail's fifth item, while the
+    // server can be reached (10.C1, 10.C21).
     Zap("Zap", Lucide.Zap, "zap"),
-    // What is on the phone, to play without a connection: where the
-    // platform keeps downloads ([shellTabs]).
+    // What is on the phone, to play without a connection: opened from the
+    // avatar's menu where the platform keeps downloads ([downloadsOffered]),
+    // never a tab.
     Downloads("Downloads", Lucide.Download, "downloads"),
     Settings("Settings", Lucide.Settings, "settings"),
 }
 
-/** The rail's items, in their order: zap only while the server can be
- *  reached (10.C21), the downloads only where the platform keeps them, and
- *  while the server offers them or something is on the phone. The tabs at
- *  the foot are the same without zap, which home's entry opens there. */
+/** The tabs, and the rail's items over its gear, in their order: home,
+ *  movies, shows, watchlist and zap, as the web has them (2.C3). Zap while
+ *  the server can be reached (10.C21), and while it is the [current] view:
+ *  it doesn't go from under the person. */
 @Composable
-private fun shellTabs(): List<Section> {
+private fun shellTabs(current: Section?): List<Section> {
     val container = LocalAppContainer.current
     val reach by container.serverReach.state.collectAsState()
-    val zap = if (reach == cloud.nalet.chino.mobile.data.downloads.Reach.Unreachable) Section.entries - Section.Zap else Section.entries
-    val downloads = container.downloads ?: return zap - Section.Downloads
+    val zap = reach != cloud.nalet.chino.mobile.data.downloads.Reach.Unreachable || current == Section.Zap
+    return listOf(Section.Home, Section.Movies, Section.Series, Section.Watchlist) + listOfNotNull(Section.Zap.takeIf { zap })
+}
+
+/** Whether the avatar's menu offers the downloads ([downloadsInTheMenu]),
+ *  as the app stands. */
+@Composable
+internal fun downloadsOffered(): Boolean {
+    val container = LocalAppContainer.current
+    val downloads = container.downloads ?: return false
     val onPhone by downloads.entries.collectAsState()
     val features by container.serverReach.features.collectAsState()
-    return if (features?.downloads == false && onPhone.isEmpty()) zap - Section.Downloads else zap
+    return downloadsInTheMenu(phoneKeepsDownloads = true, serverOffers = features?.downloads, onThePhone = onPhone.size)
 }
+
+/** The rule the downloads' tab had, now the avatar's menu's (2.C3): where
+ *  the platform keeps downloads, while the server offers them - or hasn't
+ *  said yet - or something is on the phone. */
+internal fun downloadsInTheMenu(phoneKeepsDownloads: Boolean, serverOffers: Boolean?, onThePhone: Int): Boolean =
+    phoneKeepsDownloads && (serverOffers != false || onThePhone > 0)
 
 /* ────────────────────────────  Layout  ──────────────────────────── */
 
@@ -434,8 +451,10 @@ private fun ShellLayout(
     onSearchClear: () -> Unit,
     searchFocus: FocusRequester,
     onSettings: () -> Unit,
-    /** Settings shows as a screen in the frame: its bar's back arrow. */
-    settingsBack: (() -> Unit)?,
+    onDownloads: () -> Unit,
+    /** Settings or the downloads show as a screen in the frame: its bar's
+     *  name and its back arrow. */
+    backBar: Pair<String, () -> Unit>?,
     /** A phone's field is open across its bar. */
     fieldOpen: Boolean,
     fieldOpenNow: () -> Boolean,
@@ -454,13 +473,14 @@ private fun ShellLayout(
         onChange = onChange,
         topBar = {
             when {
-                settingsBack != null -> BackBar(title = SETTINGS_TITLE, onBack = settingsBack)
+                backBar != null -> BackBar(title = backBar.first, onBack = backBar.second)
                 isWide -> TopBar(
                     searchQuery = searchQuery,
                     onSearchChange = onSearchChange,
                     onSearchClear = onSearchClear,
                     searchFocus = searchFocus,
                     onSettings = onSettings,
+                    onDownloads = onDownloads,
                     menuOpen = menuOpen,
                 )
                 else -> PhoneBar(
@@ -476,6 +496,7 @@ private fun ShellLayout(
                     onCloseSearch = onCloseSearch,
                     onHome = onHome,
                     onSettings = onSettings,
+                    onDownloads = onDownloads,
                 )
             }
         },
@@ -502,7 +523,14 @@ internal fun FrameLayout(
         if (isWide) SideRail(active = currentTab, onChange = onChange)
         Column(modifier = Modifier.fillMaxHeight().weight(1f)) {
             topBar()
-            Box(modifier = Modifier.fillMaxWidth().weight(1f)) { content() }
+            // Over the tabs, the system's navigation bar is theirs: what the
+            // content keeps clear of it - zap's foot - stays on the tabs.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .then(if (isWide) Modifier else Modifier.consumeWindowInsets(WindowInsets.navigationBars)),
+            ) { content() }
             // The bar while casting: above the bottom navigation, never over
             // it; wide, at the foot of the content.
             CastBar(padNavigationBar = isWide)
@@ -584,8 +612,8 @@ private fun SideRail(active: Section?, onChange: (Section) -> Unit) {
             )
         }
         // Same order as web/TV + the bottom nav: Home, Movies, Series,
-        // Watchlist, Zap, Downloads (Settings is pinned separately below).
-        val tabs = shellTabs() - Section.Settings
+        // Watchlist, Zap (Settings is pinned separately below).
+        val tabs = shellTabs(active)
         // Where the tabs don't fit the rail's height - a phone on its side
         // leaves the rail some 360 dp, and the logo, the five tabs and
         // Settings take 432 - their column scrolls, each tab still 48 dp,
@@ -694,8 +722,8 @@ private fun BottomNav(active: Section?, onChange: (Section) -> Unit) {
                 .selectableGroup(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Zap opens from home, and settings from the avatar's menu (2.C3).
-            (shellTabs() - Section.Zap - Section.Settings).forEach { s ->
+            // Settings and the downloads open from the avatar's menu (2.C3).
+            shellTabs(active).forEach { s ->
                 BottomNavItem(
                     section = s,
                     isActive = s == active,
@@ -739,6 +767,9 @@ private val CURRENT_TAB_BAR = 2.dp
 
 /** Settings' name in its bar on a phone (figure 16.8). */
 internal const val SETTINGS_TITLE = "settings"
+
+/** The downloads' name in their bar on a phone, as settings' (figure 16.8). */
+internal const val DOWNLOADS_TITLE = "downloads"
 
 /** The back arrow's name for a screen reader. */
 internal const val BACK = "back"
@@ -816,6 +847,7 @@ private fun PhoneBar(
     onCloseSearch: () -> Unit,
     onHome: () -> Unit,
     onSettings: () -> Unit,
+    onDownloads: () -> Unit,
 ) {
     val nav = LocalNavigator.currentOrThrow
     val container = LocalAppContainer.current
@@ -894,6 +926,9 @@ private fun PhoneBar(
                         pages = pagesInMenu(contributionsView().contributions),
                         onAccount = { nav.push(ProfileScreen()) },
                         onSettings = onSettings,
+                        // Under account, where the platform keeps downloads
+                        // and the rule the downloads' tab had holds.
+                        onDownloads = onDownloads.takeIf { downloadsOffered() },
                         onPage = { page -> nav.push(AddonPageScreen(page.addon, page.key)) },
                         onSignOut = signOut::press,
                         signOutEnabled = !signOut.running,
@@ -996,6 +1031,7 @@ private fun TopBar(
     onSearchClear: () -> Unit,
     searchFocus: FocusRequester,
     onSettings: () -> Unit,
+    onDownloads: () -> Unit,
     menuOpen: androidx.compose.runtime.MutableState<Boolean>,
 ) {
     val nav = LocalNavigator.currentOrThrow
@@ -1072,6 +1108,9 @@ private fun TopBar(
                         pages = pagesInMenu(contributionsView().contributions),
                         onAccount = { nav.push(ProfileScreen()) },
                         onSettings = onSettings,
+                        // Under account, where the platform keeps downloads
+                        // and the rule the downloads' tab had holds.
+                        onDownloads = onDownloads.takeIf { downloadsOffered() },
                         onPage = { page -> nav.push(AddonPageScreen(page.addon, page.key)) },
                         onSignOut = signOut::press,
                         signOutEnabled = !signOut.running,

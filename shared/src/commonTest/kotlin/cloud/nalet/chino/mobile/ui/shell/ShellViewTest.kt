@@ -168,4 +168,52 @@ class ShellViewTest {
         assertEquals(Section.Settings, closed.section)
         assertEquals(Section.Series, shellStep(closed, ShellInput.Back).view.section)
     }
+
+    @Test
+    fun change2_C3_theDownloadsKeepTheViewTheyWereOpenedFromAndBackOpensItAgain() {
+        val downloads = shellStep(ShellView(Section.Zap, query = ""), ShellInput.Tab(Section.Downloads))
+        assertEquals(ShellView(Section.Downloads, query = "", returnTo = Section.Zap), downloads.view)
+        assertEquals(Keyboard.Closes, downloads.keyboard)
+
+        val back = shellStep(downloads.view, ShellInput.Back)
+        assertEquals(Section.Zap, back.view.section)
+        assertEquals(Section.Zap, back.view.currentTab)
+    }
+
+    @Test
+    fun change2_C3_settingsAndTheDownloadsOpenedFromEachOtherGoBackToTheViewUnderThem() {
+        val settings = shellStep(ShellView(Section.Movies, query = ""), ShellInput.Tab(Section.Settings)).view
+        val downloads = shellStep(settings, ShellInput.Tab(Section.Downloads)).view
+        assertEquals(Section.Movies, shellStep(downloads, ShellInput.Back).view.section)
+        val settingsAgain = shellStep(downloads, ShellInput.Tab(Section.Settings)).view
+        assertEquals(Section.Movies, shellStep(settingsAgain, ShellInput.Back).view.section)
+    }
+
+    @Test
+    fun change2_C3_startedOnTheDownloadsBackOpensHome() {
+        val start = ShellView(Section.Downloads, query = "")
+        assertEquals(Section.Home, shellStep(start, ShellInput.Back).view.section)
+    }
+
+    @Test
+    fun change2_C3_theMenuHasTheDownloadsWhereThePhoneKeepsThemAndTheServerOffersThem() {
+        assertTrue(downloadsInTheMenu(phoneKeepsDownloads = true, serverOffers = true, onThePhone = 0))
+    }
+
+    @Test
+    fun change2_C3_theMenuHasTheDownloadsBeforeTheServerSaidWhetherItOffersThem() {
+        assertTrue(downloadsInTheMenu(phoneKeepsDownloads = true, serverOffers = null, onThePhone = 0))
+    }
+
+    @Test
+    fun change2_C3_aServerWithoutDownloadsLeavesThemInTheMenuOnlyWhileSomethingIsOnThePhone() {
+        assertFalse(downloadsInTheMenu(phoneKeepsDownloads = true, serverOffers = false, onThePhone = 0))
+        assertTrue(downloadsInTheMenu(phoneKeepsDownloads = true, serverOffers = false, onThePhone = 1))
+    }
+
+    @Test
+    fun change2_C3_aPlatformThatKeepsNoDownloadsHasNoneInTheMenu() {
+        assertFalse(downloadsInTheMenu(phoneKeepsDownloads = false, serverOffers = true, onThePhone = 0))
+        assertFalse(downloadsInTheMenu(phoneKeepsDownloads = false, serverOffers = null, onThePhone = 3))
+    }
 }

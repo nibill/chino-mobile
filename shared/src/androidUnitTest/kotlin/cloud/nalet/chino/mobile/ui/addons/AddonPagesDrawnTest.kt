@@ -454,18 +454,17 @@ class AddonPagesDrawnTest {
 
     @Test
     @Config(qualifiers = "w891dp-h411dp")
-    fun change10_C1_zapInThePagesRailOpensOverThePageAndBackReturnsToIt() {
+    fun change10_C1_zapInThePagesRailOpensZapAsTheShellsViewAsAnyOfItsItemsDoes() {
         val nav = navigating(MainShellScreen())
         compose.waitForIdle()
         compose.runOnIdle { nav().push(AddonPageScreen("sample", "discover")) }
         compose.waitUntil(20_000) { isHeading("Sample addon · discover") }
         compose.onNode(isTab.and(hasContentDescription(Section.Zap.label))).performScrollTo().performClick()
         compose.waitForIdle()
-        assertEquals(3, nav().size)
-        assertTrue(nav().lastItem is cloud.nalet.chino.mobile.ui.zap.ZapScreen)
-        compose.runOnIdle { nav().pop() }
-        compose.waitUntil(20_000) { isHeading("Sample addon · discover") }
-        assertTrue(nav().lastItem is AddonPageScreen)
+        // The page went, and the shell shows zap, current in its rail.
+        assertEquals(1, nav().size)
+        assertTrue(nav().lastItem is MainShellScreen)
+        compose.onNode(isTab.and(hasContentDescription(Section.Zap.label))).assertIsSelected()
     }
 
     @Test

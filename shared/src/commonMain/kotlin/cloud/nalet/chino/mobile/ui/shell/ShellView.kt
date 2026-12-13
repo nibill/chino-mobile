@@ -7,8 +7,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * What the shell shows: the tab that is open and the words in the search
  * field. While the field has words, the results take the page's place and no
  * tab is the current one (change 9.C11 of the specification, its section
- * 9.4.1). [returnTo] is where settings goes back to: the view it was opened
- * from (change 2.C3, section 2.4.1).
+ * 9.4.1). [returnTo] is where settings and the downloads go back to: the
+ * view they were opened from (change 2.C3, section 2.4.1).
  */
 internal data class ShellView(
     val section: Section,
@@ -43,8 +43,8 @@ internal sealed interface ShellInput {
     /** The search icon in a phone's bar. */
     data object Search : ShellInput
 
-    /** The back arrow in the open field or in settings' bar, or the phone's
-     *  Back there. */
+    /** The back arrow in the open field or in the bar of settings or the
+     *  downloads, or the phone's Back there. */
     data object Back : ShellInput
 }
 
@@ -73,10 +73,10 @@ internal data class ShellStep(val view: ShellView, val keyboard: Keyboard)
  * the keyboard; its back arrow closes it - empties it and gives the bar
  * back, with the page as it was - and the focus is back on the icon.
  *
- * Settings (change 2.C3) opens as a tab does - from the avatar's menu, or
- * the rail's gear - and keeps the view it was opened from, which the back
- * arrow opens again, as it was. Opened again while it shows, it keeps where
- * it goes back to.
+ * Settings (change 2.C3) and the downloads open as a tab does - from the
+ * avatar's menu, or the rail's gear - and keep the view they were opened
+ * from, which the back arrow opens again, as it was. Opened from each other,
+ * or again while they show, they keep where they go back to.
  */
 internal fun shellStep(view: ShellView, input: ShellInput): ShellStep = when (input) {
     is ShellInput.Tab -> ShellStep(ShellView(input.section, query = "", returnTo = from(view, input.section)), Keyboard.Closes)
@@ -85,15 +85,19 @@ internal fun shellStep(view: ShellView, input: ShellInput): ShellStep = when (in
     ShellInput.Search -> ShellStep(view.copy(searching = true), Keyboard.Opens)
     ShellInput.Back -> when {
         view.fieldOpen -> ShellStep(view.copy(query = "", searching = false), Keyboard.ClosesToSearchIcon)
-        view.section == Section.Settings -> ShellStep(ShellView(view.returnTo, query = ""), Keyboard.AsItIs)
+        view.section in OPENED_FROM_A_VIEW -> ShellStep(ShellView(view.returnTo, query = ""), Keyboard.AsItIs)
         else -> ShellStep(view, Keyboard.AsItIs)
     }
 }
 
-/** Where settings goes back to once [to] opens from [view]: the view that
- *  showed, unless that was settings itself. */
+/** The views opened from another, which their back arrow goes back to:
+ *  settings and the downloads. */
+internal val OPENED_FROM_A_VIEW = setOf(Section.Settings, Section.Downloads)
+
+/** Where settings or the downloads go back to once [to] opens from [view]:
+ *  the view that showed, unless that was one of the two itself. */
 private fun from(view: ShellView, to: Section): Section =
-    if (to == Section.Settings && view.section != Section.Settings) view.section else view.returnTo
+    if (to in OPENED_FROM_A_VIEW && view.section !in OPENED_FROM_A_VIEW) view.section else view.returnTo
 
 /**
  * A tab asked for on a screen over the shell that keeps the frame - an

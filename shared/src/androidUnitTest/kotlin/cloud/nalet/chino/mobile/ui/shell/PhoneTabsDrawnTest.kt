@@ -70,13 +70,15 @@ import kotlin.test.assertTrue
 
 /**
  * The phone's tabs held upright (the specification, chino, figure 2.8 and
- * section 2.4.1; change 2.C3): home, movies, shows, watchlist and downloads,
- * four without downloads, each its icon alone and named in lowercase for a
+ * section 2.4.1; change 2.C3): home, movies, shows, watchlist and zap, as the
+ * web has them on a phone, each its icon alone and named in lowercase for a
  * screen reader, the current one blue with a blue bar on its top edge.
- * Settings has left them: the avatar's menu opens it, with a back arrow and
- * its name in place of the bar, the tabs staying with none of them current,
- * and the back arrow, the phone's Back or a tab leave it. Where the rail is,
- * settings is its gear, as before.
+ * Settings and the downloads have left them: the avatar's menu opens them,
+ * the downloads under account where the phone keeps them, each with a back
+ * arrow and its name in place of the bar, the tabs staying with none of them
+ * current, and the back arrow, the phone's Back or a tab leave them. Where
+ * the rail is, settings is its gear, as before, and the rail has the same
+ * five views.
  *
  * The shell is drawn whole against a server stood up in the test, which
  * answers what the server offers and nothing else. The account is invented.
@@ -90,11 +92,19 @@ class PhoneTabsDrawnTest {
 
     private val app = RuntimeEnvironment.getApplication() as Application
 
+    /** What the server says it offers. */
+    @Volatile private var features = "{}"
+
+    /** The server can't be reached: every request cut off, unanswered. */
+    @Volatile private var down = false
+
     private val web = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse =
-                if (request.path == "/api/config") {
-                    MockResponse().setHeader("Content-Type", "application/json").setBody("""{"product":"chino","features":{}}""")
+                if (down) {
+                    MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AFTER_REQUEST)
+                } else if (request.path == "/api/config") {
+                    MockResponse().setHeader("Content-Type", "application/json").setBody("""{"product":"chino","features":$features}""")
                 } else {
                     MockResponse().setResponseCode(404)
                 }
@@ -117,8 +127,12 @@ class PhoneTabsDrawnTest {
      *  where null. */
     private var room by mutableStateOf<DpSize?>(null)
 
-    /** The shell, on a phone that keeps downloads where [downloads]. */
-    private fun shell(downloads: Boolean = false) {
+    /** The shell, on a phone that keeps downloads where [downloads], opened
+     *  on [start]. */
+    private fun shell(downloads: Boolean = false, start: Section = Section.Home): AppContainer {
+        // A phone that keeps downloads asks the system whether it has a
+        // connection before it asks the server: it has one.
+        if (downloads) connected()
         runBlocking {
             PlatformServerConfigStoreFactory(app).create().save(
                 ServerConfig(baseUrl = web.url("/api/").toString(), issuer = web.url("/auth").toString(), clientId = "chino"),
@@ -149,7 +163,7 @@ class PhoneTabsDrawnTest {
             ) {
                 ChinoTheme {
                     Box(Modifier.then(room?.let { Modifier.requiredSize(it) } ?: Modifier)) {
-                        Navigator(MainShellScreen()) {
+                        Navigator(MainShellScreen(startSection = start)) {
                             nav = it
                             CurrentScreen()
                         }
@@ -157,7 +171,15 @@ class PhoneTabsDrawnTest {
                 }
             }
         }
-        compose.waitUntil(10_000) { compose.onAllNodes(avatar).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodes(avatar).fetchSemanticsNodes().isNotEmpty() || shows(DOWNLOADS_TITLE) }
+        return c
+    }
+
+    private fun connected() {
+        val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+        val caps = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+        org.robolectric.Shadows.shadowOf(caps).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        org.robolectric.Shadows.shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
     }
 
     private val isTab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
@@ -195,11 +217,30 @@ class PhoneTabsDrawnTest {
      * Opens settings as a finger does: a tap on the avatar, and once the menu
      * has its place under the bar, a tap on settings in it.
      */
-    private fun settingsFromTheMenu() {
+    private fun settingsFromTheMenu() = fromTheMenu("settings")
+
+    /** Opens the menu, and once it has its place, its item [item]. */
+    private fun fromTheMenu(item: String) {
+        openTheMenu()
+        compose.onNode(inMenu and hasText(item) and hasClickAction()).performClick()
+        compose.waitForIdle()
+    }
+
+    private fun openTheMenu() {
         compose.onNode(avatar).performClick()
         compose.waitUntil(5_000) { menuPlaced() }
-        compose.onNode(inMenu and hasText("settings") and hasClickAction()).performClick()
-        compose.waitForIdle()
+    }
+
+    /** The menu's items, top to bottom, as a screen reader names them. */
+    private fun menuItems(): List<String> = compose.onAllNodes(inMenu and hasClickAction()).fetchSemanticsNodes()
+        .sortedBy { it.boundsInRoot.top }
+        .map { n -> (n.config.getOrNull(SemanticsProperties.ContentDescription) ?: n.config[SemanticsProperties.Text].map { it.text }).joinToString() }
+
+    /** The downloads' bar: the back arrow, and their name beside it. */
+    private fun downloadsBar(): Boolean {
+        val arrow = compose.onAllNodes(backArrow).fetchSemanticsNodes().singleOrNull() ?: return false
+        return compose.onAllNodes(hasText(DOWNLOADS_TITLE) and isHeading()).fetchSemanticsNodes()
+            .any { abs(it.boundsInRoot.center.y - arrow.boundsInRoot.center.y) < 2f && it.boundsInRoot.left >= arrow.boundsInRoot.right }
     }
 
     /** The activity's window, drawn into a picture. */
@@ -224,7 +265,7 @@ class PhoneTabsDrawnTest {
     @Test
     fun change2_C3_fiveTabsEachItsIconAloneNamedInLowercase() {
         shell(downloads = true)
-        assertEquals(listOf("home", "movies", "shows", "watchlist", "downloads"), tabs())
+        assertEquals(listOf("home", "movies", "shows", "watchlist", "zap"), tabs())
         // Icons alone: no word drawn in any tab.
         compose.onAllNodes(hasAnyAncestor(isTab) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
             .assertCountEquals(0)
@@ -234,9 +275,9 @@ class PhoneTabsDrawnTest {
     }
 
     @Test
-    fun change2_C3_fourTabsWhereThePhoneKeepsNoDownloads() {
+    fun change2_C3_theSameFiveTabsWhereThePhoneKeepsNoDownloads() {
         shell(downloads = false)
-        assertEquals(listOf("home", "movies", "shows", "watchlist"), tabs())
+        assertEquals(listOf("home", "movies", "shows", "watchlist", "zap"), tabs())
     }
 
     @Test
@@ -251,7 +292,7 @@ class PhoneTabsDrawnTest {
         val window = drawn()
         val blue = 0xFF58A6FF.toInt()
         fun isBlue(argb: Int) = listOf(16, 8, 0).all { abs(((argb shr it) and 0xFF) - ((blue shr it) and 0xFF)) <= 8 }
-        for (name in listOf("home", "movies", "shows", "watchlist")) {
+        for (name in listOf("home", "movies", "shows", "watchlist", "zap")) {
             val at = tab(name).fetchSemanticsNode().boundsInWindow
             val image = Pixels(window, at.left.toInt(), at.top.toInt(), at.width.toInt(), at.height.toInt())
             val current = name == "movies"
@@ -269,10 +310,10 @@ class PhoneTabsDrawnTest {
     }
 
     @Test
-    fun change2_C3_settingsHasLeftTheTabs() {
+    fun change2_C3_settingsAndTheDownloadsHaveLeftTheTabs() {
         shell(downloads = true)
         compose.onAllNodes(isTab and hasContentDescription("settings", ignoreCase = true)).assertCountEquals(0)
-        compose.onAllNodes(isTab and hasContentDescription("zap", ignoreCase = true)).assertCountEquals(0)
+        compose.onAllNodes(isTab and hasContentDescription("downloads", ignoreCase = true)).assertCountEquals(0)
     }
 
     @Test
@@ -295,7 +336,7 @@ class PhoneTabsDrawnTest {
         assertTrue(arrow.boundsInRoot.right <= name.left, "the arrow ${arrow.boundsInRoot} before the name $name")
         // Settings' page, and the tabs stay, none of them current.
         assertTrue(shows("Auto-play next episode"), "settings' page")
-        assertEquals(listOf("home", "movies", "shows", "watchlist"), tabs())
+        assertEquals(listOf("home", "movies", "shows", "watchlist", "zap"), tabs())
         assertEquals(0, currentTabs(), "no tab is current")
         assertEquals(1, nav.size, "in the frame")
 
@@ -376,5 +417,116 @@ class PhoneTabsDrawnTest {
         // The rail as before: its names, zap and the gear in it.
         assertEquals(listOf("Home", "Movies", "Shows", "Watchlist", "Zap", "Settings"), tabs())
         assertTrue(compose.onRoot().fetchSemanticsNode().boundsInRoot.width > 600 * 2)
+    }
+
+    @Test
+    fun change2_C3_theMenuHasTheDownloadsUnderAccount() {
+        shell(downloads = true)
+        openTheMenu()
+        assertEquals(listOf("account", "downloads", "settings", "sign out"), menuItems())
+    }
+
+    @Test
+    fun change2_C3_noDownloadsInTheMenuWhereThePhoneKeepsNone() {
+        shell(downloads = false)
+        openTheMenu()
+        assertEquals(listOf("account", "settings", "sign out"), menuItems())
+    }
+
+    @Test
+    fun change2_C3_noDownloadsInTheMenuWhereTheServerOffersNoneAndNothingIsOnThePhone() {
+        features = """{"downloads":false}"""
+        val c = shell(downloads = true)
+        compose.waitUntil(10_000) { c.serverReach.features.value != null }
+        openTheMenu()
+        assertEquals(listOf("account", "settings", "sign out"), menuItems())
+    }
+
+    @Test
+    fun change2_C3_theMenusDownloadsOpenWithABackArrowAndTheirNameAndNoTabIsCurrent() {
+        shell(downloads = true)
+        tab("shows").performClick()
+        compose.waitForIdle()
+
+        fromTheMenu("downloads")
+
+        // The downloads, in place of the bar: their name and the back arrow;
+        // no search field, bell or avatar.
+        compose.waitUntil(5_000) { downloadsBar() }
+        compose.onAllNodes(avatar).assertCountEquals(0)
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        assertTrue(shows(cloud.nalet.chino.mobile.data.downloads.EMPTY_SENTENCE), "the downloads' page")
+        assertEquals(listOf("home", "movies", "shows", "watchlist", "zap"), tabs())
+        assertEquals(0, currentTabs(), "no tab is current")
+        assertEquals(1, nav.size, "in the frame")
+
+        // The back arrow: shows again, and the bar.
+        compose.onNode(backArrow).performClick()
+        compose.waitForIdle()
+        tab("shows").assertIsSelected()
+        compose.onAllNodes(avatar).assertCountEquals(1)
+        assertTrue(!shows(cloud.nalet.chino.mobile.data.downloads.EMPTY_SENTENCE), "the downloads have gone")
+    }
+
+    @Test
+    fun change2_C3_thePhonesBackLeavesTheDownloadsForWhereTheyWereOpened() {
+        shell(downloads = true)
+        tab("zap").performClick()
+        compose.waitForIdle()
+        fromTheMenu("downloads")
+        compose.waitUntil(5_000) { downloadsBar() }
+
+        back()
+
+        assertTrue(!compose.activity.isFinishing, "the app stays")
+        tab("zap").assertIsSelected()
+        compose.onAllNodes(avatar).assertCountEquals(1)
+    }
+
+    @Test
+    fun change2_C3_aTabLeavesTheDownloads() {
+        shell(downloads = true)
+        fromTheMenu("downloads")
+        compose.waitUntil(5_000) { downloadsBar() }
+
+        tab("movies").performClick()
+        compose.waitForIdle()
+
+        tab("movies").assertIsSelected()
+        assertTrue(!downloadsBar(), "the downloads' bar has gone")
+        compose.onAllNodes(avatar).assertCountEquals(1)
+    }
+
+    @Test
+    fun change2_C3_startedWithoutTheServerTheAppIsOnTheDownloadsAndOffersNoZap() {
+        // The server can't be reached: the start opens on the downloads, as
+        // the app does without it (StartScreen.Downloads).
+        down = true
+        val c = shell(downloads = true, start = Section.Downloads)
+        c.serverReach.report(answered = false)
+        compose.waitUntil(10_000) { downloadsBar() && "zap" !in tabs() }
+
+        assertEquals(listOf("home", "movies", "shows", "watchlist"), tabs())
+        assertEquals(0, currentTabs(), "no tab is current")
+        assertTrue(shows(cloud.nalet.chino.mobile.data.downloads.EMPTY_SENTENCE), "the downloads' page")
+
+        // Back: home, still without zap.
+        back()
+        tab("home").assertIsSelected()
+        assertTrue("zap" !in tabs(), "the tabs ${tabs()}")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun change2_C3_whereTheRailIsItHasTheSameFiveViewsAndTheMenuTheDownloads() {
+        shell(downloads = true)
+        assertEquals(listOf("Home", "Movies", "Shows", "Watchlist", "Zap", "Settings"), tabs())
+
+        fromTheMenu("downloads")
+        compose.waitUntil(5_000) { shows(cloud.nalet.chino.mobile.data.downloads.EMPTY_SENTENCE) }
+        // Beside the rail, the bar stays over the downloads, and no item of
+        // the rail is current.
+        compose.onAllNodes(avatar).assertCountEquals(1)
+        assertEquals(0, currentTabs(), "no item is current")
     }
 }
