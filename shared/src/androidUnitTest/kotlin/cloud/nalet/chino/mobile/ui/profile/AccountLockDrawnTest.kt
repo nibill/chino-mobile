@@ -33,6 +33,8 @@ import cloud.nalet.chino.mobile.ui.auth.CLOSE
 import cloud.nalet.chino.mobile.ui.auth.CODES_DIFFER
 import cloud.nalet.chino.mobile.ui.auth.CODE_FORM_ERROR
 import cloud.nalet.chino.mobile.ui.auth.CODE_HINT
+import cloud.nalet.chino.mobile.ui.auth.CODE_REMOVED_TOAST
+import cloud.nalet.chino.mobile.ui.auth.COULDNT_REMOVE
 import cloud.nalet.chino.mobile.ui.auth.CURRENT_CODE
 import cloud.nalet.chino.mobile.ui.auth.FORGOT_CODE
 import cloud.nalet.chino.mobile.ui.auth.NEW_CODE
@@ -329,6 +331,34 @@ class AccountLockDrawnTest {
         }
         assertFalse(shown("Couldn't set the code. Can't reach the server."))
         assertEquals(true, c.kept("alex").lockSet)
+    }
+
+    @Test
+    fun change16_C21_aCodeTheServerRemovedWithoutAnAnswerInTimeIsRemovedOnThePhone() {
+        // The server removes the code, and its answer comes a byte at a time.
+        server.codes = mapOf("alex" to true)
+        server.change = { _, _ ->
+            server.codes = emptyMap()
+            WhosWatchingServer.json("""{"detail":"${" ".repeat(200)}"}""", 403).throttleBody(1, 5, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        val c = server.phone(app, "alex", "mia")
+        page(c)
+        waitFor(A_CODE_SENTENCE)
+        tap(REMOVE_CODE)
+        waitFor(CURRENT_CODE)
+        type(CURRENT_CODE, "482913")
+        tap(REMOVE_CODE, dialog = true)
+
+        // Past the limit the server is asked again what it keeps: no code,
+        // and the dialog says it is removed.
+        val couldntRemove = "$COULDNT_REMOVE Can't reach the server."
+        compose.waitUntil(30_000) {
+            compose.mainClock.advanceTimeBy(250)
+            shown(CODE_REMOVED_TOAST) || shown(couldntRemove)
+        }
+        assertTrue(shown(CODE_REMOVED_TOAST))
+        assertFalse(shown(couldntRemove))
+        assertEquals(false, c.kept("alex").lockSet)
     }
 
     @Test
