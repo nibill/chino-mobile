@@ -248,6 +248,13 @@ class StartWordsDrawnTest {
     fun change3_C6_aLongHostBreaksOnlyAfterADot() = theHostBreaksOnlyAfterADot()
 
     @Test
+    fun change3_C6_aHostOf25CharactersStandsWholeOnItsOwnLine() {
+        val host = "media.library.example.org"
+        phone(AuthScreen(), server = "https://$host/api")
+        assertEquals(listOf("sign in to", host), headingLines())
+    }
+
+    @Test
     @Config(fontScale = 2f)
     fun change3_C6_aLongHostBreaksOnlyAfterADotAtTheLargestText() = theHostBreaksOnlyAfterADot()
 
