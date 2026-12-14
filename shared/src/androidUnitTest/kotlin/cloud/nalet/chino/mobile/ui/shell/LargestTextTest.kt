@@ -53,7 +53,7 @@ import kotlin.test.assertTrue
  * At twice the font size, the phone's largest (issue #29; the
  * specification, chino, section 2.6.3): the search field's words show whole,
  * upright and sideways, the bar growing with them; the notices' heading is
- * never broken inside its word, "Mark All Read" going under it where the two
+ * never broken inside its word, "mark all read" going under it where the two
  * don't fit side by side. Measured with the platform's own text layout, on
  * a window of a phone's size. The bell's count is BellCountTextSizeTest's.
  *
@@ -192,11 +192,11 @@ class LargestTextTest {
     fun issue29_theNoticesHeadingIsNeverBrokenInsideItsWord() {
         shell()
         compose.runOnIdle { nav.push(NoticesScreen()) }
-        compose.waitUntil(20_000) { compose.onAllNodes(hasText("Mark All Read") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
-        val heading = compose.onNode(hasText("Notices"), useUnmergedTree = true).fetchSemanticsNode()
-        assertEquals(1, layoutOf(heading).lineCount, "\"Notices\" on one line")
-        val action = compose.onNode(hasText("Mark All Read") and hasClickAction()).fetchSemanticsNode().boundsInRoot
-        assertTrue(action.right <= 360 * 2 + 0.5f, "Mark All Read within the screen: $action")
+        compose.waitUntil(20_000) { compose.onAllNodes(hasText("mark all read") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        val heading = compose.onNode(hasText("notifications"), useUnmergedTree = true).fetchSemanticsNode()
+        assertEquals(1, layoutOf(heading).lineCount, "\"notifications\" on one line")
+        val action = compose.onNode(hasText("mark all read") and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        assertTrue(action.right <= 360 * 2 + 0.5f, "mark all read within the screen: $action")
         // Where the two don't fit side by side, it goes under the heading.
         assertTrue(action.top >= heading.boundsInRoot.bottom - 0.5f || action.left >= heading.boundsInRoot.right, "$action beside or under ${heading.boundsInRoot}")
     }

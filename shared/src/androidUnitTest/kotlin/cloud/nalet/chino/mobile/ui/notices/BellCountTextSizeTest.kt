@@ -111,7 +111,7 @@ class BellCountTextSizeTest {
         override suspend fun signIn(): SignInResult = SignInResult.Cancelled
     }
 
-    private val bell = hasContentDescription("Notices", substring = true) and hasClickAction()
+    private val bell = hasContentDescription("notifications", substring = true) and hasClickAction()
     private val avatar = hasContentDescription(", user menu", substring = true) and hasClickAction()
     private val count = hasText("2")
 

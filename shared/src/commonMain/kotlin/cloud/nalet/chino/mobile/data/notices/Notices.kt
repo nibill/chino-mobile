@@ -116,16 +116,36 @@ fun badgeText(unread: Int): String = when {
     else -> unread.toString()
 }
 
-/** What the bell is called to a screen reader. */
-fun bellLabel(unread: Int): String = if (unread > 0) "Notices, $unread unread" else "Notices"
+/** What the bell is called to a screen reader (15.9). */
+fun bellLabel(unread: Int): String = if (unread > 0) "$NOTIFICATIONS, $unread unread" else NOTIFICATIONS
+
+/** The words of the notifications (15.9). */
+const val NOTIFICATIONS = "notifications"
+const val MARK_ALL_READ = "mark all read"
+const val OPEN_TITLE = "open title"
+const val OPEN_LINK = "open link"
+const val NO_NOTIFICATIONS_YET = "no notifications yet"
+
+/** A notification's title for a screen reader: "unread" before it while it
+ *  is unread (15.9). */
+fun noticeTitleLabel(title: String, unread: Boolean): String = if (unread) "unread, $title" else title
+
+/** Delete's name for a screen reader: "delete notification: German
+ *  subtitles for Sintel" (15.9). */
+fun deleteLabel(title: String): String = "delete notification: $title"
+
+/** How long ago a notification came, after whom it is from: "subtitles ·
+ *  5m" (15.9); nothing while the age is unknown. */
+fun afterFrom(age: String): String = if (age.isEmpty()) "" else " · $age"
 
 /** Whom a notice is from: its addon's title, else its key. */
 fun fromText(notice: Notice): String = notice.addonTitle.trim().ifEmpty { notice.addon }.ifEmpty { "An addon" }
 
 /**
  * When a notice came, short: now, 5m, 3h, 2d — and from a week on the day it
- * came, "12 Sep", in the zone [utcOffsetMillis] gives for that instant (the
- * device's; UTC when none is given). "" for a time that is none.
+ * came, "28 Oct", with the year when it came in another year, "12 Sep 2025"
+ * (15.6.1, [dayText]), in the zone [utcOffsetMillis] gives for each instant
+ * (the device's; UTC when none is given). "" for a time that is none.
  */
 fun ageText(createdAt: String, now: Long, utcOffsetMillis: (Long) -> Long = { 0L }): String {
     val t = parseInstant(createdAt) ?: return ""
@@ -135,7 +155,7 @@ fun ageText(createdAt: String, now: Long, utcOffsetMillis: (Long) -> Long = { 0L
         ago < HOUR -> "${ago / MINUTE}m"
         ago < DAY -> "${ago / HOUR}h"
         ago < 7 * DAY -> "${ago / DAY}d"
-        else -> civilDate((t + utcOffsetMillis(t)).floorDiv(DAY)).let { "${it.day} ${MONTHS[it.month - 1]}" }
+        else -> dayText(createdAt, now, utcOffsetMillis)
     }
 }
 

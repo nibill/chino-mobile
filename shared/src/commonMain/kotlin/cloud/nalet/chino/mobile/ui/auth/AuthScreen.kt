@@ -1,15 +1,12 @@
 package cloud.nalet.chino.mobile.ui.auth
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -22,13 +19,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.screen.ScreenKey
 import cafe.adriel.voyager.core.screen.uniqueScreenKey
@@ -37,13 +33,18 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import cloud.nalet.chino.mobile.LocalAppContainer
 import cloud.nalet.chino.mobile.LocalAppRestart
 import cloud.nalet.chino.mobile.data.auth.LocalSignInLauncher
+import cloud.nalet.chino.mobile.ui.addons.TRY_AGAIN
+import cloud.nalet.chino.mobile.ui.components.PrimaryButton
+import cloud.nalet.chino.mobile.ui.components.QuietButton
 import cloud.nalet.chino.mobile.ui.onboarding.AddServerScreen
+import cloud.nalet.chino.mobile.ui.onboarding.CHANGE_SERVER
+import cloud.nalet.chino.mobile.ui.shell.LogoMark
 import cloud.nalet.chino.mobile.ui.shell.MainShellScreen
-import cloud.nalet.chino.mobile.ui.theme.ChinoMuted
+import cloud.nalet.chino.mobile.ui.theme.ChinoHeading
 import kotlinx.coroutines.launch
 
 /**
- * Single "Sign in" landing screen. Tap → host platform's [SignInLauncher]
+ * Sign in (3.4, figure 3.5). Tap → host platform's [SignInLauncher]
  * fires (Chrome Custom Tab → Keycloak code+PKCE → redirect) → tokens land
  * → AuthScreenModel runs userinfo + persists the Account → we navigate to
  * the main shell.
@@ -96,34 +97,42 @@ class AuthScreen : Screen {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(24.dp),
+                        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
                     ) {
+                        LogoMark(sizeDp = 56)
+                        // The server's name in the heading, so the person
+                        // sees where they sign in before a page opens.
                         Text(
-                            text = "Chino",
-                            style = MaterialTheme.typography.displaySmall,
+                            text = signInHeading(container.serverConfig?.baseUrl),
+                            // The size and weight it had; the heading face.
+                            fontSize = MaterialTheme.typography.displaySmall.fontSize,
+                            lineHeight = MaterialTheme.typography.displaySmall.lineHeight,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
+                            style = ChinoHeading,
+                            textAlign = TextAlign.Center,
+                            color = Color.White,
+                            modifier = Modifier.semantics { heading() },
                         )
                         Text(
-                            // Neutral / server-aware: a self-host client signs
-                            // in against the user's OWN server's identity
-                            // provider, not a fixed central account. Derive
-                            // the host from the connected server for a small
-                            // "you're signing into <your server>" cue.
-                            text = signInLine(container.serverConfig?.baseUrl),
+                            text = SIGN_IN_SENTENCE,
                             style = MaterialTheme.typography.bodyLarge,
                             textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
+                        val signIn = { scope.launch { model.signIn(launcher) }; Unit }
+                        val changeServer = { nav.push(AddServerScreen(changeServer = true)) }
                         when (val s = state) {
-                            AuthUiState.Checking -> CircularProgressIndicator()
-                            AuthUiState.Idle -> {
-                                Button(
-                                    onClick = { scope.launch { model.signIn(launcher) } },
-                                    shape = RectangleShape,
-                                ) { Text("Sign in") }
-                                ChangeServerLink { nav.push(AddServerScreen(changeServer = true)) }
+                            // Busy while the server is asked for its sign-in
+                            // again (4 seconds at most) and while the page is
+                            // open.
+                            AuthUiState.Checking, AuthUiState.Signing -> {
+                                SignInButton(busy = true, onClick = signIn)
+                                QuietButton(label = CHANGE_SERVER, onClick = changeServer)
                             }
-                            AuthUiState.Signing -> CircularProgressIndicator()
+                            AuthUiState.Idle -> {
+                                SignInButton(busy = false, onClick = signIn)
+                                QuietButton(label = CHANGE_SERVER, onClick = changeServer)
+                            }
                             AuthUiState.Authenticated -> Unit
                             is AuthUiState.Error -> {
                                 Text(
@@ -131,11 +140,8 @@ class AuthScreen : Screen {
                                     color = MaterialTheme.colorScheme.error,
                                     textAlign = TextAlign.Center,
                                 )
-                                Button(
-                                    onClick = { scope.launch { model.signIn(launcher) } },
-                                    shape = RectangleShape,
-                                ) { Text("Try again") }
-                                ChangeServerLink { nav.push(AddServerScreen(changeServer = true)) }
+                                PrimaryButton(label = TRY_AGAIN, onClick = signIn, modifier = Modifier.fillMaxWidth())
+                                QuietButton(label = CHANGE_SERVER, onClick = changeServer)
                             }
                         }
                     }
@@ -145,33 +151,22 @@ class AuthScreen : Screen {
     }
 }
 
-/**
- * "Change server" under the sign-in button: signed out, this screen is the
- * only one there is, and the server it signs in to was otherwise fixed until
- * a sign-in succeeded (Settings holds the other way to it). A 48dp touch.
- */
+/** sign in, the screen's primary button across the width. */
 @Composable
-private fun ChangeServerLink(onClick: () -> Unit) {
-    Text(
-        text = "Change server",
-        color = ChinoMuted,
-        fontSize = 14.sp,
-        modifier = Modifier
-            .clip(RectangleShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 16.dp)
-            .wrapContentHeight(Alignment.CenterVertically),
-    )
+private fun SignInButton(busy: Boolean, onClick: () -> Unit) {
+    PrimaryButton(label = SIGN_IN, onClick = onClick, busy = busy, modifier = Modifier.fillMaxWidth())
 }
 
-/** The line under the sign-in screen's heading, in docs/chino's words
- *  ("movies", as the app's tab says): the host of the server it signs in to
- *  ([serverBaseUrl]), where one is known. */
-internal fun signInLine(serverBaseUrl: String?): String =
+/** The sentence under sign in's heading (3.4, figure 3.5); its button is
+ *  [SIGN_IN]. */
+internal const val SIGN_IN_SENTENCE = "The server's sign-in page opens in your browser."
+
+/** The sign-in screen's heading: "sign in to" the host of the server it
+ *  signs in to ([serverBaseUrl]), where one is known; else "sign in". */
+internal fun signInHeading(serverBaseUrl: String?): String =
     serverBaseUrl
         ?.substringAfter("://")
         ?.substringBefore("/")
         ?.takeIf { it.isNotBlank() }
-        ?.let { "Movies and series — sign in to $it." }
-        ?: "Movies and series — sign in to your account."
+        ?.let { "$SIGN_IN to $it" }
+        ?: SIGN_IN

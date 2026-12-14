@@ -842,7 +842,7 @@ private fun SeeAllTile(cardWidth: Dp, onClick: () -> Unit) {
                     )
                 }
                 Text(
-                    text = "See all",
+                    text = SEE_ALL,
                     color = ChinoCloudBlue,
                     fontSize = 16.sp,
                     lineHeight = 24.sp,
@@ -855,6 +855,9 @@ private fun SeeAllTile(cardWidth: Dp, onClick: () -> Unit) {
         Box(modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(12.dp))
     }
 }
+
+/** The last card of a row (4.9, 8.9). */
+const val SEE_ALL = "see all"
 
 /** Episode coordinates used by Continue Watching cards. Mirrors chino-
  *  web's MediaCard `episode` prop: SxxExx badge + optional episode title. */

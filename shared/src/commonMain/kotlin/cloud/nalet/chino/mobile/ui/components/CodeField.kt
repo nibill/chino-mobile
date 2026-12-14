@@ -33,6 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cloud.nalet.chino.mobile.ui.theme.ChinoBg2
@@ -67,6 +69,49 @@ fun CodeField(
     imeAction: ImeAction = ImeAction.Done,
     onDone: () -> Unit = {},
 ) {
+    InputField(
+        label = label,
+        value = value,
+        onValueChange = { typed -> onValueChange(typed.filter { it in '0'..'9' }.take(CODE_MAX)) },
+        modifier = modifier,
+        hint = hint,
+        error = error,
+        enabled = enabled,
+        focusRequester = focusRequester,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = imeAction, autoCorrectEnabled = false),
+        onDone = onDone,
+        fontSize = 18.sp,
+        letterSpacing = 4.sp,
+        visualTransformation = PasswordVisualTransformation('•'),
+    )
+}
+
+/**
+ * The design system's field around its text input: [label] over the box in
+ * the body face; the box 42 dp high, square, on the recessed fill with the
+ * control's border - the accent's, doubled, while it has the focus, red
+ * where [error]; the text in the monospace face; under it [hint], or [error]
+ * in its place. [placeholder] stands in the box while it is empty. [enabled]
+ * false: the field waits, dimmed as the design system dims a field that
+ * can't be changed. The keyboard's action key calls [onDone].
+ */
+@Composable
+fun InputField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    hint: String? = null,
+    error: String? = null,
+    enabled: Boolean = true,
+    placeholder: String? = null,
+    focusRequester: FocusRequester = remember { FocusRequester() },
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    onDone: () -> Unit = {},
+    fontSize: TextUnit = 16.sp,
+    letterSpacing: TextUnit = 0.sp,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+) {
     var focused by remember { mutableStateOf(false) }
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(text = label, color = ChinoFg2, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -88,15 +133,22 @@ fun CodeField(
                 .padding(horizontal = 16.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
+            if (value.isEmpty() && placeholder != null) {
+                Text(text = placeholder, color = ChinoDim, fontSize = 16.sp, style = ChinoMono, maxLines = 1)
+            }
             BasicTextField(
                 value = value,
-                onValueChange = { typed -> onValueChange(typed.filter { it in '0'..'9' }.take(CODE_MAX)) },
+                onValueChange = onValueChange,
                 enabled = enabled,
                 singleLine = true,
-                textStyle = LocalTextStyle.current.merge(ChinoMono).copy(color = ChinoFg, fontSize = 18.sp, letterSpacing = 4.sp),
+                textStyle = LocalTextStyle.current.merge(ChinoMono).copy(
+                    color = ChinoFg,
+                    fontSize = fontSize,
+                    letterSpacing = letterSpacing,
+                ),
                 cursorBrush = SolidColor(ChinoCloudBlue),
-                visualTransformation = PasswordVisualTransformation('•'),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = imeAction, autoCorrectEnabled = false),
+                visualTransformation = visualTransformation,
+                keyboardOptions = keyboardOptions,
                 keyboardActions = KeyboardActions(onDone = { onDone() }, onGo = { onDone() }, onNext = { onDone() }),
                 modifier = Modifier
                     .fillMaxWidth()

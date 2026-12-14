@@ -223,8 +223,8 @@ class NoticesAndSettingsDrawnTest {
         val nav = navigating(NoticesScreen())
         compose.waitUntil(20_000) { shows("Sintel is kept") && pressable(OPEN_PAGE) }
         // Its page, not a link.
-        assertFalse(shows("Open Link"))
-        assertFalse(shows("Open Title"))
+        assertFalse(shows("open link"))
+        assertFalse(shows("open title"))
 
         compose.onNode(hasText(OPEN_PAGE).and(hasClickAction()), useUnmergedTree = true).performClick()
         compose.waitUntil(20_000) {
@@ -259,7 +259,7 @@ class NoticesAndSettingsDrawnTest {
         compose.waitUntil(20_000) { shows("Sintel is kept") }
         listAnswered()
         assertFalse(shows(OPEN_PAGE))
-        assertFalse(shows("Open Link"))
+        assertFalse(shows("open link"))
 
         compose.onNodeWithText("Sintel is kept", useUnmergedTree = true).performClick()
         compose.waitUntil(10_000) { asked("POST", "/api/v1/notices/n-page/read") == 1 }
@@ -299,7 +299,7 @@ class NoticesAndSettingsDrawnTest {
     fun aNoticeAboutATitleOpensTheTitleAndOffersThePage() {
         annasNotices = notices(notice("n-both", "Sintel is ready", open = SINTEL, itemId = "demo-sintel"))
         val nav = navigating(NoticesScreen())
-        compose.waitUntil(20_000) { pressable("Open Title") && pressable(OPEN_PAGE) }
+        compose.waitUntil(20_000) { pressable("open title") && pressable(OPEN_PAGE) }
         // The notice opens its title first.
         compose.onNodeWithText("Sintel is ready", useUnmergedTree = true).performClick()
         compose.waitForIdle()
@@ -318,10 +318,10 @@ class NoticesAndSettingsDrawnTest {
     fun aNoticeWithALinkAndNoPageStillOffersTheLink() {
         annasNotices = notices(notice("n-link", "Read the news", link = "/i/demo-sintel"))
         navigating(NoticesScreen())
-        compose.waitUntil(20_000) { pressable("Open Link") }
+        compose.waitUntil(20_000) { pressable("open link") }
         listAnswered()
         assertFalse(shows(OPEN_PAGE))
-        compose.onNode(hasText("Open Link").and(hasClickAction()), useUnmergedTree = true).performClick()
+        compose.onNode(hasText("open link").and(hasClickAction()), useUnmergedTree = true).performClick()
         compose.waitForIdle()
         assertEquals(listOf(web.url("/i/demo-sintel").toString()), browsed.toList())
     }

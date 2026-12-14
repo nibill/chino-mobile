@@ -258,7 +258,7 @@ internal fun WatchlistHub(
         // Page title — matches BrowseSection's 36sp Bold heading, the web's
         // h1 in the heading face.
         Text(
-            text = "Watchlist",
+            text = WATCHLIST_HEADING,
             color = Color.White,
             fontSize = 36.sp,
             fontWeight = FontWeight.Bold,
@@ -806,3 +806,6 @@ private fun DialogTextButton(label: String, color: Color, onClick: () -> Unit) {
         Text(text = label, color = color, fontSize = 14.sp)
     }
 }
+
+/** The view's heading (8.9). */
+internal const val WATCHLIST_HEADING = "watchlist"

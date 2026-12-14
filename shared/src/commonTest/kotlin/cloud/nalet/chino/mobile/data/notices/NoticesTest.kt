@@ -95,8 +95,31 @@ class NoticesTest {
         assertEquals("1", badgeText(1))
         assertEquals("99", badgeText(99))
         assertEquals("99+", badgeText(100))
-        assertEquals("Notices", bellLabel(0))
-        assertEquals("Notices, 3 unread", bellLabel(3))
+    }
+
+    @Test
+    fun change15_C1_theBellIsCalledNotificationsForAScreenReader() {
+        assertEquals("notifications", bellLabel(0))
+        assertEquals("notifications, 2 unread", bellLabel(2))
+    }
+
+    @Test
+    fun change15_C1_aNotificationsWordsForAScreenReader() {
+        assertEquals("unread, German subtitles for Sintel", noticeTitleLabel("German subtitles for Sintel", unread = true))
+        assertEquals("German subtitles for Sintel", noticeTitleLabel("German subtitles for Sintel", unread = false))
+        assertEquals("delete notification: German subtitles for Sintel", deleteLabel("German subtitles for Sintel"))
+        assertEquals("subtitles · 5m", "subtitles" + afterFrom(ageText("2026-10-05T07:55:00Z", now)))
+        assertEquals("subtitles", "subtitles" + afterFrom(ageText("not a time", now)))
+    }
+
+    @Test
+    fun change15_C1_aNotificationFromAnotherYearSaysItsYear() {
+        assertEquals("12 Sep 2025", ageText("2025-09-12T08:00:00Z", now))
+        assertEquals("28 Oct 2025", ageText("2025-10-28T08:00:00Z", now))
+        // The year is the phone's: a late hour of the 31st in UTC is
+        // already the new year an hour east, and this year's.
+        assertEquals("31 Dec 2025", ageText("2025-12-31T23:30:00Z", now))
+        assertEquals("1 Jan", ageText("2025-12-31T23:30:00Z", now) { 3_600_000L })
     }
 
     @Test

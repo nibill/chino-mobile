@@ -82,7 +82,7 @@ class NoticesAndSettingsScaleTest {
                 )
             }
         }
-        wholeOnTheScreen("Open Title")
+        wholeOnTheScreen("open title")
         wholeOnTheScreen(OPEN_PAGE)
         wholeOnTheScreen(notice.title)
         assertTrue(lines(notice.title) > 1, "the title wraps at twice the size")

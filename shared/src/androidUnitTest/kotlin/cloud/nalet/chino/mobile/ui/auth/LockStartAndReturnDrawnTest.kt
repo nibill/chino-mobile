@@ -567,6 +567,6 @@ class LockStartAndReturnDrawnTest {
 
     private companion object {
         const val CHANGE_SERVER = "Change server"
-        const val SERVER_ADDRESS_ASKED = "Enter the address of your Chino server."
+        const val SERVER_ADDRESS_ASKED = "Server address"
     }
 }

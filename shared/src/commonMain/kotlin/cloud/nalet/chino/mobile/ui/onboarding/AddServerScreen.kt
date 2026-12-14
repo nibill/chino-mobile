@@ -69,7 +69,14 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import cloud.nalet.chino.mobile.LocalAppContainer
 import cloud.nalet.chino.mobile.LocalAppRestart
 import cloud.nalet.chino.mobile.ui.auth.AuthScreen
+import cloud.nalet.chino.mobile.ui.components.DefaultButton
+import cloud.nalet.chino.mobile.ui.components.InputField
+import cloud.nalet.chino.mobile.ui.components.PrimaryButton
+import cloud.nalet.chino.mobile.ui.components.QuietButton
 import cloud.nalet.chino.mobile.ui.components.SystemBackHandler
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import cloud.nalet.chino.mobile.ui.shell.LogoMark
 
 /**
@@ -128,7 +135,7 @@ class AddServerScreen(private val changeServer: Boolean = false) : Screen {
         // Changing server runs to its end once started - the TV's last
         // position written, the accounts removed, the new server saved -
         // and the restart above is this screen's to start: system Back waits
-        // while it connects, as the "Cancel" link below does, so the app is
+        // while it connects, as cancel below does, so the app is
         // never left on the old server with no account.
         SystemBackHandler(enabled = probing && changeServer) {}
 
@@ -161,51 +168,58 @@ class AddServerScreen(private val changeServer: Boolean = false) : Screen {
                     modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
                 ) {
                     LogoMark(sizeDp = 56)
-                    // A heading, in the heading face. Its lines are centred
-                    // like the column: on a narrow phone the mono title takes
-                    // two.
+                    // A heading, in the heading face, with no sentence under
+                    // it (figure 3.2). Its lines are centred like the column.
                     Text(
-                        text = if (changeServer) "Change server" else "Connect to your server",
+                        text = if (changeServer) CHANGE_SERVER else CONNECT_TO_A_SERVER,
                         color = Color.White,
                         fontSize = 26.sp,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
                         style = ChinoHeading,
-                    )
-                    Text(
-                        text = "Enter the address of your Chino server.",
-                        color = ChinoMuted,
-                        fontSize = 15.sp,
-                        textAlign = TextAlign.Center,
+                        modifier = Modifier.semantics { heading() },
                     )
 
-                    UrlField(
+                    // The field has the focus as the screen opens, so the
+                    // keyboard comes up at once.
+                    val focus = remember { FocusRequester() }
+                    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                    InputField(
+                        label = SERVER_ADDRESS,
                         value = url,
-                        onChange = { url = it },
-                        onSubmit = { model.connect(url) },
+                        onValueChange = { url = it },
+                        hint = SERVER_ADDRESS_HINT,
                         enabled = !probing,
+                        placeholder = SERVER_ADDRESS_PLACEHOLDER,
+                        focusRequester = focus,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Go,
+                            autoCorrectEnabled = false,
+                        ),
+                        onDone = { if (!probing && url.isNotBlank()) model.connect(url) },
                     )
 
                     PrimaryButton(
-                        label = if (probing) "Connecting…" else "Connect",
-                        enabled = !probing && url.isNotBlank(),
+                        label = CONNECT,
+                        busy = probing,
+                        enabled = url.isNotBlank(),
                         onClick = { model.connect(url) },
+                        modifier = Modifier.fillMaxWidth(),
                     )
 
                     if (model.presetUrl.isNotBlank() && url.trim() != model.presetUrl) {
-                        SecondaryButton(
-                            label = "Use ${model.presetUrl.substringAfter("://")}",
+                        DefaultButton(
+                            label = "use ${model.presetUrl.substringAfter("://")}",
                             enabled = !probing,
                             onClick = {
                                 url = model.presetUrl
                                 model.connect(model.presetUrl)
                             },
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
 
-                    if (probing) {
-                        CircularProgressIndicator()
-                    }
 
                     (state as? AddServerState.Error)?.let {
                         Text(
@@ -222,27 +236,25 @@ class AddServerScreen(private val changeServer: Boolean = false) : Screen {
                             horizontalAlignment = Alignment.Start,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(text = "Recent", color = ChinoMuted, fontSize = 13.sp)
+                            Text(
+                                text = RECENT,
+                                color = ChinoMuted,
+                                fontSize = 13.sp,
+                                modifier = Modifier.semantics { heading() },
+                            )
                             recents.forEach { r ->
-                                SecondaryButton(
+                                DefaultButton(
                                     label = r.substringAfter("://"),
                                     enabled = !probing,
                                     onClick = { url = r; model.connect(r) },
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                         }
                     }
 
                     if (changeServer) {
-                        Text(
-                            text = "Cancel",
-                            color = ChinoMuted,
-                            fontSize = 14.sp,
-                            modifier = Modifier
-                                .clip(RectangleShape)
-                                .clickable(enabled = !probing) { nav.pop() }
-                                .padding(8.dp),
-                        )
+                        QuietButton(label = CANCEL, enabled = !probing, onClick = { nav.pop() })
                     }
                 }
             }
@@ -250,95 +262,12 @@ class AddServerScreen(private val changeServer: Boolean = false) : Screen {
     }
 }
 
-@Composable
-private fun UrlField(
-    value: String,
-    onChange: (String) -> Unit,
-    onSubmit: () -> Unit,
-    enabled: Boolean,
-) {
-    var focused by remember { mutableStateOf(false) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .clip(RectangleShape)
-            .background(ChinoSurface)
-            .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) ChinoCloudBlue else ChinoBorder,
-                shape = RectangleShape,
-            )
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            BasicTextField(
-                value = value,
-                onValueChange = onChange,
-                singleLine = true,
-                enabled = enabled,
-                // The style around it, so the address is Inter as its
-                // placeholder is: a bare TextStyle drew the platform's font.
-                textStyle = LocalTextStyle.current.copy(color = Color.White, fontSize = 16.sp),
-                cursorBrush = SolidColor(ChinoCloudBlue),
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Go,
-                ),
-                keyboardActions = KeyboardActions(onGo = { onSubmit() }),
-                decorationBox = { inner ->
-                    if (value.isEmpty()) {
-                        // Neutral placeholder — must NOT be an operator (nalet)
-                        // URL on the store build, which starts with an empty field.
-                        Text(
-                            text = "https://media.example.com",
-                            color = ChinoMuted,
-                            fontSize = 16.sp,
-                        )
-                    }
-                    inner()
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged { focused = it.isFocused },
-            )
-        }
-    }
-}
-
-@Composable
-private fun PrimaryButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .clip(RectangleShape)
-            .background(if (enabled) ChinoCloudBlue else ChinoBorder)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            color = if (enabled) ChinoOnFill else ChinoMuted,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
-}
-
-@Composable
-private fun SecondaryButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .clip(RectangleShape)
-            .background(ChinoSurface)
-            .border(width = 1.dp, color = ChinoBorder, shape = RectangleShape)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text = label, color = Color.White, fontSize = 14.sp)
-    }
-}
+/** The words of connect to a server (3.3, figure 3.2). */
+internal const val CONNECT_TO_A_SERVER = "connect to a server"
+internal const val CHANGE_SERVER = "change server"
+internal const val SERVER_ADDRESS = "Server address"
+internal const val SERVER_ADDRESS_HINT = "The app adds https:// when you leave it out."
+internal const val SERVER_ADDRESS_PLACEHOLDER = "media.example.com"
+internal const val CONNECT = "connect"
+internal const val RECENT = "recent"
+internal const val CANCEL = "cancel"

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import cloud.nalet.chino.mobile.AppConfig
@@ -104,8 +105,26 @@ class WatchlistByKindScreenTest {
         assertTrue(top("movies · 1") < top("shows · 2"))
         // Each row ends with see all, which opens the list; so does the
         // heading.
-        compose.onAllNodesWithText("See all", useUnmergedTree = true).assertCountEquals(2)
+        compose.onAllNodesWithText("see all", useUnmergedTree = true).assertCountEquals(2)
         compose.onNode(hasText("Watchlist · 3") and hasClickAction()).performClick()
+        compose.runOnIdle { assertEquals(listOf("w"), opened) }
+    }
+
+    @Test
+    fun change8_C1_C3_theViewIsHeadedWatchlistAndEachRowEndsWithSeeAll() {
+        // Movies and shows together: one row a list, its name as the person
+        // gave it, see all its last card.
+        hub(byKind = null, shelves = mapOf("w" to listOf(film, show)))
+
+        compose.onNodeWithText("watchlist").assertIsDisplayed()
+        compose.onAllNodesWithText("Watchlist").assertCountEquals(0)
+        compose.onNodeWithText("Watchlist · 3").assertIsDisplayed()
+        compose.onAllNodesWithText("See all", useUnmergedTree = true).assertCountEquals(0)
+        val seeAll = compose.onNode(hasText("see all") and hasClickAction())
+        seeAll.performScrollTo()
+        val last = compose.onNodeWithText("Orchard Hours", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue(seeAll.getBoundsInRoot().left >= last.right, "see all after the row's cards")
+        seeAll.performClick()
         compose.runOnIdle { assertEquals(listOf("w"), opened) }
     }
 

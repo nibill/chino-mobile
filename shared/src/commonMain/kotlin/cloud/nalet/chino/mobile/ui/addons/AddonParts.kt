@@ -405,6 +405,13 @@ private fun StateBlock(error: Boolean, title: String, content: @Composable () ->
     }
 }
 
+/** The design system's empty state of the nothing-yet kind: its
+ *  illustration and [title], nothing under it. */
+@Composable
+fun NothingYet(title: String) {
+    StateBlock(error = false, title = title)
+}
+
 /** A list with nothing in it, or a page all of whose rows are left out:
  *  "nothing here yet", and the addon's sentence where it declares one. */
 @Composable

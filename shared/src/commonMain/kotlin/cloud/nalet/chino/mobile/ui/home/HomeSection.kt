@@ -302,7 +302,7 @@ internal fun ReadyContent(
                         items = s.nextUp,
                         baseUrl = s.baseUrl,
                         streamToken = s.streamToken,
-                        title = "Next Up",
+                        title = NEXT_UP,
                         // Next Up is server-substituted next episodes with
                         // position=0 — web hides the progress bar on these
                         // (HomeSection.tsx L18-19, "no progress bar").
@@ -317,7 +317,7 @@ internal fun ReadyContent(
                 }
                 if (s.recentMovies.isNotEmpty()) {
                     MediaRow(
-                        title = "Recently added — Movies",
+                        title = RECENTLY_ADDED_MOVIES,
                         items = s.recentMovies,
                         baseUrl = s.baseUrl,
                         streamToken = s.streamToken,
@@ -329,7 +329,7 @@ internal fun ReadyContent(
                 }
                 if (s.recentSeries.isNotEmpty()) {
                     MediaRow(
-                        title = "Recently added — Shows",
+                        title = RECENTLY_ADDED_SHOWS,
                         items = s.recentSeries,
                         baseUrl = s.baseUrl,
                         streamToken = s.streamToken,
@@ -341,7 +341,7 @@ internal fun ReadyContent(
                 }
                 if (s.topRated.isNotEmpty()) {
                     MediaRow(
-                        title = "Top rated",
+                        title = TOP_RATED,
                         items = s.topRated,
                         baseUrl = s.baseUrl,
                         streamToken = s.streamToken,
@@ -501,8 +501,12 @@ private fun ShelfHeading(title: String) {
     )
 }
 
-/** The Continue watching shelf's title. */
-internal const val CONTINUE_WATCHING = "Continue watching"
+/** The rows' names, lowercase in the monospace face (4.9). */
+internal const val CONTINUE_WATCHING = "continue watching"
+internal const val NEXT_UP = "next up"
+internal const val RECENTLY_ADDED_MOVIES = "recently added movies"
+internal const val RECENTLY_ADDED_SHOWS = "recently added shows"
+internal const val TOP_RATED = "top rated"
 
 /** What couldn't load, in the screen's own words. */
 internal const val CONTINUE_WATCHING_COULDNT_LOAD = "couldn't load continue watching"

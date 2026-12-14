@@ -103,7 +103,7 @@ class HomeOfflineScreenTest {
     fun theRowsThePhoneKnowsStayUnderTheBannerAndTheHeroResumes() {
         home(ready(listOf(row), failed = null))
         compose.onNodeWithContentDescription("information: $UNREACHABLE_BANNER_NOTHING").assertExists()
-        compose.onNodeWithText("Continue watching").assertExists()
+        compose.onNodeWithText("continue watching").assertExists()
         // The hero resumes where the phone knows it was stopped.
         compose.onNodeWithText("resume 1:43").assertExists()
         compose.onNodeWithText("start over").assertExists()
@@ -115,7 +115,7 @@ class HomeOfflineScreenTest {
         var retried = 0
         home(ready(emptyList(), failed = ShelfFailure(sentence = null, details = "no answer")), onRetry = { retried++ })
         compose.onNodeWithContentDescription("information: $UNREACHABLE_BANNER_NOTHING").assertExists()
-        compose.onNodeWithText("Continue watching").assertExists()
+        compose.onNodeWithText("continue watching").assertExists()
         compose.onNodeWithText(CONTINUE_WATCHING_COULDNT_LOAD).assertExists()
         // The banner says why: no second "Can't reach the server." under it.
         compose.onNodeWithText("Can't reach the server.").assertDoesNotExist()
@@ -127,7 +127,7 @@ class HomeOfflineScreenTest {
     fun noAccessToContinueWatchingSaysSoWithNothingToTryAgainNeverCantReachTheServer() {
         val failure = ShelfFailure(sentence = null, details = "HTTP 403", title = NO_ACCESS_TITLE, tryAgain = false)
         home(ready(emptyList(), failed = failure).copy(offline = false), banner = null)
-        compose.onNodeWithText("Continue watching").assertExists()
+        compose.onNodeWithText("continue watching").assertExists()
         compose.onNodeWithText(NO_ACCESS_TITLE).assertExists()
         compose.onNodeWithText(CONTINUE_WATCHING_COULDNT_LOAD).assertDoesNotExist()
         compose.onNodeWithText("try again").assertDoesNotExist()
@@ -149,7 +149,7 @@ class HomeOfflineScreenTest {
         val top = banner.fetchSemanticsNode().boundsInRoot.top
         // Down to the last row: the hero has gone up out of sight, the
         // banner is where it was.
-        compose.onNodeWithText("Top rated").performScrollTo()
+        compose.onNodeWithText("top rated").performScrollTo()
         compose.onNodeWithText("resume 1:43").assertIsNotDisplayed()
         banner.assertIsDisplayed()
         assertEquals(top, banner.fetchSemanticsNode().boundsInRoot.top)

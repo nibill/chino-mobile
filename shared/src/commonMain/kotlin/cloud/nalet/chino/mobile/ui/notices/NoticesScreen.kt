@@ -48,7 +48,19 @@ import cloud.nalet.chino.mobile.currentTimeMillis
 import cloud.nalet.chino.mobile.data.addons.AddonRoute
 import cloud.nalet.chino.mobile.data.notices.Notice
 import cloud.nalet.chino.mobile.data.notices.OPEN_PAGE
+import cloud.nalet.chino.mobile.data.notices.MARK_ALL_READ
+import cloud.nalet.chino.mobile.data.notices.NOTIFICATIONS
+import cloud.nalet.chino.mobile.data.notices.NO_NOTIFICATIONS_YET
+import cloud.nalet.chino.mobile.data.notices.OPEN_LINK
+import cloud.nalet.chino.mobile.data.notices.OPEN_TITLE
+import cloud.nalet.chino.mobile.data.notices.afterFrom
 import cloud.nalet.chino.mobile.data.notices.ageText
+import cloud.nalet.chino.mobile.data.notices.deleteLabel
+import cloud.nalet.chino.mobile.data.notices.noticeTitleLabel
+import cloud.nalet.chino.mobile.ui.addons.NothingYet
+import cloud.nalet.chino.mobile.ui.components.QuietButton
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import cloud.nalet.chino.mobile.data.notices.fromText
 import cloud.nalet.chino.mobile.data.notices.noticeItemId
 import cloud.nalet.chino.mobile.data.notices.noticeLink
@@ -83,7 +95,7 @@ import kotlinx.coroutines.delay
  * "open page"); else its link — a page of this server, nothing else — to the
  * system browser. A notice with a title and a page or a link offers that as
  * well. One that names a page the list doesn't name only reads it, and never
- * falls back to its link. Mark All Read reads every one; X deletes one. Each
+ * falls back to its link. mark all read reads every one; X deletes one. Each
  * change shows at once and is sent
  * ([cloud.nalet.chino.mobile.data.notices.NoticesRepository]).
  *
@@ -135,13 +147,9 @@ class NoticesScreen : Screen {
                 }
                 when {
                     list == null -> Unit
-                    list.notices.isEmpty() -> item {
-                        Text(
-                            text = "No notices. An addon you use can tell you something here.",
-                            color = ChinoMuted,
-                            fontSize = 14.sp,
-                        )
-                    }
+                    // The design system's empty state of the nothing-yet
+                    // kind, and nothing under it (figure 15.8).
+                    list.notices.isEmpty() -> item { NothingYet(NO_NOTIFICATIONS_YET) }
                     else -> itemsIndexed(list.notices, key = { _, it -> it.id }) { index, notice ->
                         val itemId = noticeItemId(notice)
                         val page = noticePage(notice, pages)
@@ -206,30 +214,14 @@ private fun NoticesHeader(unread: Int, onBack: () -> Unit, onReadAll: () -> Unit
         }
         // The web panel's h2, in the heading face; a page title's size here.
         Text(
-            text = "Notices",
+            text = NOTIFICATIONS,
             color = Color.White,
             fontSize = 26.sp,
             fontWeight = FontWeight.Bold,
             style = ChinoHeading,
         )
-        if (unread > 0) {
-            Row(
-                modifier = Modifier
-                    .clip(RectangleShape)
-                    .clickable(onClick = onReadAll)
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = Lucide.CheckCheck,
-                    contentDescription = null,
-                    tint = ChinoCloudBlue,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(text = "Mark All Read", color = ChinoCloudBlue, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            }
-        }
+        // The design system's quiet button, while something is unread.
+        if (unread > 0) QuietButton(label = MARK_ALL_READ, onClick = onReadAll)
     }
 }
 
@@ -237,7 +229,8 @@ private fun NoticesHeader(unread: Int, onBack: () -> Unit, onReadAll: () -> Unit
  * The back button, the heading and its action, in one line where the heading
  * fits there whole; else the action goes under the heading, so that the
  * heading is never broken inside a word (#29). The heading takes the rest of
- * the line either way.
+ * the line either way - or, where it doesn't fit beside the back button at
+ * all, a line of its own under it, with the action under the heading.
  */
 @Composable
 private fun HeadingAndAction(modifier: Modifier, gap: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
@@ -249,8 +242,21 @@ private fun HeadingAndAction(modifier: Modifier, gap: androidx.compose.ui.unit.D
         val heading = measurables[1]
         val action = measurables.getOrNull(2)?.measure(loose)
         val headingRoom = width - back.width - space
+        val headingWidth = heading.maxIntrinsicWidth(Int.MAX_VALUE)
+        // At the largest text the heading may not fit beside the back button
+        // whole: it takes a line of its own under it, the screen's width.
+        if (headingWidth > headingRoom) {
+            val placedHeading = heading.measure(loose.copy(maxWidth = width))
+            val headingY = back.height
+            val actionY = headingY + placedHeading.height
+            return@Layout layout(width, actionY + (action?.height ?: 0)) {
+                back.placeRelative(0, 0)
+                placedHeading.placeRelative(0, headingY)
+                action?.placeRelative(0, actionY)
+            }
+        }
         val besideAction = if (action == null) headingRoom else headingRoom - space - action.width
-        val oneLine = action == null || heading.maxIntrinsicWidth(Int.MAX_VALUE) <= besideAction
+        val oneLine = action == null || headingWidth <= besideAction
         val placedHeading = heading.measure(loose.copy(maxWidth = (if (oneLine) besideAction else headingRoom).coerceAtLeast(0)))
         val firstLine = maxOf(back.height, placedHeading.height, if (oneLine) action?.height ?: 0 else 0)
         val height = if (oneLine || action == null) firstLine else firstLine + action.height
@@ -308,16 +314,17 @@ internal fun NoticeRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = ageText(notice.createdAt, now, ::utcOffsetMillis),
+                    text = afterFrom(ageText(notice.createdAt, now, ::utcOffsetMillis)),
                     color = ChinoDim,
                     fontSize = 12.sp,
                     maxLines = 1,
                 )
             }
+            val title = noticeText(notice.title)
             Text(
-                text = noticeText(notice.title),
+                text = title,
+                modifier = Modifier.semantics { contentDescription = noticeTitleLabel(title, unread) },
                 color = if (unread) ChinoFg else ChinoFg2,
                 fontSize = 15.sp,
                 fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Medium,
@@ -331,9 +338,9 @@ internal fun NoticeRow(
                     modifier = Modifier.padding(top = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    if (opensTitle) NoticeAction(label = "Open Title", onClick = onOpen)
+                    if (opensTitle) NoticeAction(label = OPEN_TITLE, onClick = onOpen)
                     if (opensPage) NoticeAction(label = OPEN_PAGE, onClick = onOpenPage)
-                    if (opensLink) NoticeAction(label = "Open Link", onClick = onOpenLink)
+                    if (opensLink) NoticeAction(label = OPEN_LINK, onClick = onOpenLink)
                 }
             }
         }
@@ -346,7 +353,7 @@ internal fun NoticeRow(
         ) {
             Icon(
                 imageVector = Lucide.X,
-                contentDescription = "Delete Notice",
+                contentDescription = deleteLabel(noticeText(notice.title)),
                 tint = ChinoMuted,
                 modifier = Modifier.size(16.dp),
             )

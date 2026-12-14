@@ -229,7 +229,7 @@ class PhoneBarDrawnTest {
     private val avatar = hasContentDescription(", user menu", substring = true) and hasClickAction()
     private val chino = hasText(PRODUCT_NAME) and hasClickAction()
     private val searchIcon = hasContentDescription("search") and hasClickAction()
-    private val bell = hasContentDescription("Notices", substring = true) and hasClickAction()
+    private val bell = hasContentDescription("notifications", substring = true) and hasClickAction()
     private val closeSearch = hasContentDescription("close search") and hasClickAction()
     private val field = hasSetTextAction()
 

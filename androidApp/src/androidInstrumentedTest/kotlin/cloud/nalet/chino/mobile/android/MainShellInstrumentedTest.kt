@@ -45,7 +45,7 @@ class MainShellInstrumentedTest {
         rule.waitUntil(timeoutMillis = 15_000) {
             val onShell = rule.onAllNodesWithText("Search movies, shows…")
                 .fetchSemanticsNodes().isNotEmpty()
-            val onAuth = rule.onAllNodesWithText("Sign in")
+            val onAuth = rule.onAllNodesWithText("sign in")
                 .fetchSemanticsNodes().isNotEmpty()
             onShell || onAuth
         }

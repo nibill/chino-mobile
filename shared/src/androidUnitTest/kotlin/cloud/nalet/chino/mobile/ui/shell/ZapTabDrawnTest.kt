@@ -170,7 +170,7 @@ class ZapTabDrawnTest {
             }
         }
         // Home's rows are in.
-        compose.waitUntil(20_000) { shows("Recently added — Movies") }
+        compose.waitUntil(20_000) { shows("recently added movies") }
         return c
     }
 
