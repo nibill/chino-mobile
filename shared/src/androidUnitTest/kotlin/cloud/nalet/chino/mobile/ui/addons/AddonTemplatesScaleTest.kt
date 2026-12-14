@@ -10,7 +10,6 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasProgressBarRangeInfo
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
@@ -22,6 +21,7 @@ import cloud.nalet.chino.mobile.data.addons.ListItem
 import cloud.nalet.chino.mobile.data.addons.Status
 import cloud.nalet.chino.mobile.data.addons.StatusState
 import cloud.nalet.chino.mobile.data.addons.agoText
+import cloud.nalet.chino.mobile.drawnComposeRule
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,7 +43,7 @@ import kotlin.test.assertTrue
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AddonTemplatesScaleTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = drawnComposeRule()
 
     @Composable
     private fun Twice(content: @Composable () -> Unit) {

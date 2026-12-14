@@ -13,7 +13,6 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
@@ -21,6 +20,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import cloud.nalet.chino.mobile.data.addons.ContentAction
 import cloud.nalet.chino.mobile.data.addons.Toast
+import cloud.nalet.chino.mobile.drawnComposeRule
 import cloud.nalet.chino.mobile.ui.theme.ChinoFg
 import cloud.nalet.chino.mobile.ui.theme.ChinoOnFill
 import cloud.nalet.chino.mobile.ui.theme.ChinoWarning
@@ -47,7 +47,7 @@ import kotlin.test.assertTrue
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AddonActionsScaleTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = drawnComposeRule()
 
     @Composable
     private fun Twice(content: @Composable () -> Unit) {

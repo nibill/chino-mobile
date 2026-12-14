@@ -13,11 +13,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import cloud.nalet.chino.mobile.drawnComposeRule
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,8 +39,9 @@ import kotlin.test.assertTrue
 // A phone held sideways: room for the 800 x 360 player.
 @Config(sdk = [34], qualifiers = "w891dp-h411dp")
 class PictureTapsTest {
+    /** Its steps are written for coroutines that run at once. */
     @get:Rule
-    val compose = createComposeRule()
+    val compose = drawnComposeRule(onTestThread = false)
 
     /** A title of ten minutes at its first minute. */
     private val positionMs = 60_000L

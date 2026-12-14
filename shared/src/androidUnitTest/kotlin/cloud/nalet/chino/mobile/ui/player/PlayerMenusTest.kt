@@ -6,9 +6,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import cloud.nalet.chino.mobile.data.api.QualityRung
+import cloud.nalet.chino.mobile.drawnComposeRule
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,7 +21,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class PlayerMenusTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = drawnComposeRule()
 
     private val radio = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
 

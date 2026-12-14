@@ -1,8 +1,8 @@
 package cloud.nalet.chino.mobile.ui.settings
 
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import cloud.nalet.chino.mobile.drawnComposeRule
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -16,7 +16,7 @@ import kotlin.test.assertEquals
 @Config(sdk = [34])
 class ActionRowChevronTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = drawnComposeRule()
 
     @Test
     fun aRowEndsInTheChevronIconNotATypedCharacter() {

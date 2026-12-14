@@ -15,7 +15,6 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -45,6 +44,7 @@ import cloud.nalet.chino.mobile.data.auth.PlatformAccountStoreFactory
 import cloud.nalet.chino.mobile.data.auth.PlatformTokenStoreFactory
 import cloud.nalet.chino.mobile.data.auth.SignInLauncher
 import cloud.nalet.chino.mobile.data.auth.SignInResult
+import cloud.nalet.chino.mobile.drawnComposeRule
 import cloud.nalet.chino.mobile.ui.detail.DetailScreen
 import cloud.nalet.chino.mobile.ui.search.SearchResultsSection
 import cloud.nalet.chino.mobile.ui.player.AutoCloseGuard
@@ -81,8 +81,9 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h2400dp")
 class AddonPagesDrawnTest {
+    /** Its steps are written for coroutines that run at once. */
     @get:Rule
-    val compose = createComposeRule()
+    val compose = drawnComposeRule(onTestThread = false)
 
     private val app = RuntimeEnvironment.getApplication() as Application
 

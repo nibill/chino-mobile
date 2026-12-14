@@ -9,7 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import cloud.nalet.chino.mobile.AppConfig
@@ -27,6 +26,7 @@ import cloud.nalet.chino.mobile.data.addons.Place
 import cloud.nalet.chino.mobile.data.auth.Account
 import cloud.nalet.chino.mobile.data.auth.PlatformAccountStoreFactory
 import cloud.nalet.chino.mobile.data.auth.PlatformTokenStoreFactory
+import cloud.nalet.chino.mobile.drawnComposeRule
 import coil3.request.CachePolicy
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
@@ -55,8 +55,9 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h2400dp")
 class AddonReadsDrawnTest {
+    /** Its steps are written for coroutines that run at once. */
     @get:Rule
-    val compose = createComposeRule()
+    val compose = drawnComposeRule(onTestThread = false)
 
     private val app = RuntimeEnvironment.getApplication() as Application
     private val seen: MutableList<RecordedRequest> = Collections.synchronizedList(mutableListOf())

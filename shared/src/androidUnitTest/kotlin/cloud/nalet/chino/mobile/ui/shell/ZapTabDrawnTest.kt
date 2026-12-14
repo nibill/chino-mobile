@@ -16,7 +16,6 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import cafe.adriel.voyager.navigator.CurrentScreen
@@ -34,6 +33,7 @@ import cloud.nalet.chino.mobile.data.auth.PlatformTokenStoreFactory
 import cloud.nalet.chino.mobile.data.auth.SignInLauncher
 import cloud.nalet.chino.mobile.data.auth.SignInResult
 import cloud.nalet.chino.mobile.data.downloads.Reach
+import cloud.nalet.chino.mobile.drawnActivityRule
 import cloud.nalet.chino.mobile.ui.player.AutoCloseGuard
 import cloud.nalet.chino.mobile.ui.player.LocalAutoCloseGuard
 import cloud.nalet.chino.mobile.ui.theme.ChinoTheme
@@ -70,7 +70,7 @@ import kotlin.test.assertTrue
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ZapTabDrawnTest {
     @get:Rule
-    val compose = createAndroidComposeRule<ComponentActivity>()
+    val compose = drawnActivityRule<ComponentActivity>()
 
     private val app = RuntimeEnvironment.getApplication() as Application
 
@@ -86,12 +86,22 @@ class ZapTabDrawnTest {
      *  none: its response carries a 200 it never sends. */
     private val answeredOk = java.util.concurrent.atomic.AtomicInteger()
 
+    /** How many requests the server is answering now: each is counted as
+     *  it comes in, before the server looks whether it is [down], so that
+     *  one let through just before the cut is seen ([cutOff]). */
+    private val answering = java.util.concurrent.atomic.AtomicInteger()
+
     private val web = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
-                if (down) return MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AFTER_REQUEST)
-                val path = request.path.orEmpty()
-                return answer(path).also { if (it.status.split(' ').getOrNull(1)?.startsWith("2") == true) answeredOk.incrementAndGet() }
+                answering.incrementAndGet()
+                try {
+                    if (down) return MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AFTER_REQUEST)
+                    val path = request.path.orEmpty()
+                    return answer(path).also { if (it.status.split(' ').getOrNull(1)?.startsWith("2") == true) answeredOk.incrementAndGet() }
+                } finally {
+                    answering.decrementAndGet()
+                }
             }
 
             private fun answer(path: String): MockResponse {
@@ -196,10 +206,13 @@ class ZapTabDrawnTest {
     }
 
     /** The server cut off, and the app told so once every answer it sent
-     *  before was had: none still on its way says the server is there. */
+     *  before was had: none still on its way says the server is there. A
+     *  request the server was answering as it was cut off is waited for
+     *  too: its answer, had after the app was told, would say the server
+     *  is there again. */
     private fun cutOff(c: AppContainer) {
         down = true
-        compose.waitUntil(10_000) { c.serverReach.answers.value >= answeredOk.get() }
+        compose.waitUntil(10_000) { answering.get() == 0 && c.serverReach.answers.value >= answeredOk.get() }
         c.serverReach.report(answered = false)
         compose.waitForIdle()
     }

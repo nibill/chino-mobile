@@ -12,8 +12,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import cloud.nalet.chino.mobile.drawnActivityRule
 import cloud.nalet.chino.mobile.ui.AccessibilityNodes
 import cloud.nalet.chino.mobile.ui.screenReaderOn
 import com.composables.icons.lucide.Lucide
@@ -43,7 +43,7 @@ import kotlin.test.assertTrue
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SeekBarScreenReaderTest {
     @get:Rule
-    val compose = createAndroidComposeRule<ComponentActivity>()
+    val compose = drawnActivityRule<ComponentActivity>()
 
     private val lengthMs = 653_000L
     private var positionMs by mutableStateOf(67_000L)

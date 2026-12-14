@@ -2,7 +2,6 @@ package cloud.nalet.chino.mobile.ui.home
 
 import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsDisplayed
@@ -25,6 +24,7 @@ import cloud.nalet.chino.mobile.data.auth.PlatformAccountStoreFactory
 import cloud.nalet.chino.mobile.data.auth.PlatformTokenStoreFactory
 import cloud.nalet.chino.mobile.data.downloads.UNREACHABLE_BANNER_NOTHING
 import cloud.nalet.chino.mobile.data.model.Item
+import cloud.nalet.chino.mobile.drawnComposeRule
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,7 +44,7 @@ import kotlin.test.assertEquals
 @Config(sdk = [34], qualifiers = "w411dp-h891dp")
 class HomeOfflineScreenTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = drawnComposeRule()
 
     private val app = RuntimeEnvironment.getApplication() as Application
 

@@ -5,7 +5,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
@@ -15,6 +14,7 @@ import cloud.nalet.chino.mobile.data.addons.BarName
 import cloud.nalet.chino.mobile.data.addons.Contribution
 import cloud.nalet.chino.mobile.data.addons.Slot
 import cloud.nalet.chino.mobile.data.addons.Template
+import cloud.nalet.chino.mobile.drawnComposeRule
 import cloud.nalet.chino.mobile.ui.shell.AddonPageItem
 import org.junit.Rule
 import org.junit.Test
@@ -37,7 +37,7 @@ import kotlin.test.assertTrue
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AddonPagesScaleTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = drawnComposeRule()
 
     @Composable
     private fun Twice(content: @Composable () -> Unit) {

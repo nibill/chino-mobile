@@ -148,6 +148,7 @@ kotlin {
             // (Robolectric): what TalkBack is told, the sizes of what is pressed.
             implementation(libs.compose.ui.test.junit4)
             implementation(libs.compose.ui.test.manifest)
+            implementation(libs.espresso.idling.resource)
         }
     }
 }

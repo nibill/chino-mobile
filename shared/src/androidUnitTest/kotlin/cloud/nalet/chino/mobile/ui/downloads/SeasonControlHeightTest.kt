@@ -13,8 +13,8 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import cloud.nalet.chino.mobile.drawnComposeRule
 import cloud.nalet.chino.mobile.ui.components.TITLE_ACTION_HEIGHT
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Download
@@ -36,7 +36,7 @@ import kotlin.test.assertEquals
 @Config(sdk = [34])
 class SeasonControlHeightTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = drawnComposeRule()
 
     @Test
     fun theSeasonsOfferAndHowFarItIsAreFortyEightDpTall() {

@@ -6,7 +6,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
@@ -19,6 +18,7 @@ import cloud.nalet.chino.mobile.data.addons.Adds
 import cloud.nalet.chino.mobile.data.addons.addsText
 import cloud.nalet.chino.mobile.data.notices.Notice
 import cloud.nalet.chino.mobile.data.notices.OPEN_PAGE
+import cloud.nalet.chino.mobile.drawnComposeRule
 import cloud.nalet.chino.mobile.ui.notices.NoticeRow
 import cloud.nalet.chino.mobile.ui.settings.AddonsRows
 import org.junit.Rule
@@ -41,7 +41,7 @@ import kotlin.test.assertTrue
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NoticesAndSettingsScaleTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = drawnComposeRule()
 
     @Composable
     private fun Twice(content: @Composable () -> Unit) {

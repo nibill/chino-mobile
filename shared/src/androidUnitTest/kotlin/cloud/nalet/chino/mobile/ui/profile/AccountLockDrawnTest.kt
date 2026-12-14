@@ -15,7 +15,6 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import cafe.adriel.voyager.navigator.CurrentScreen
@@ -26,6 +25,7 @@ import cloud.nalet.chino.mobile.data.auth.LocalSignInLauncher
 import cloud.nalet.chino.mobile.data.auth.SignInLauncher
 import cloud.nalet.chino.mobile.data.auth.SignInResult
 import cloud.nalet.chino.mobile.data.auth.Tokens
+import cloud.nalet.chino.mobile.drawnActivityRule
 import cloud.nalet.chino.mobile.ui.auth.ACCOUNT_LOCK_TITLE
 import cloud.nalet.chino.mobile.ui.auth.A_CODE_SENTENCE
 import cloud.nalet.chino.mobile.ui.auth.CHANGE_CODE
@@ -74,7 +74,7 @@ import kotlin.test.assertTrue
 @Config(sdk = [34], qualifiers = "w360dp-h780dp-xhdpi")
 class AccountLockDrawnTest {
     @get:Rule
-    val compose = createAndroidComposeRule<ComponentActivity>()
+    val compose = drawnActivityRule<ComponentActivity>()
 
     private val app = RuntimeEnvironment.getApplication() as Application
     private val server = WhosWatchingServer()

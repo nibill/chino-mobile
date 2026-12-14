@@ -40,6 +40,9 @@ androidxTestExtJunit = "1.2.1"
 androidxTestRunner = "1.6.2"
 androidxTestRules = "1.6.1"
 composeUiTest = "1.7.6"
+# The version Compose UI Test brings: the drawn tests register an idling
+# resource of their own (shared/src/androidUnitTest, DrawnRules.kt).
+espressoIdlingResource = "3.6.1"
 junit = "4.13.2"
 
 # WorkManager: sends the positions played without a connection once one is
@@ -132,6 +135,7 @@ androidx-test-rules = { module = "androidx.test:rules", version.ref = "androidxT
 androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidxTestExtJunit" }
 compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4-android", version.ref = "composeUiTest" }
 compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest", version.ref = "composeUiTest" }
+espresso-idling-resource = { module = "androidx.test.espresso:espresso-idling-resource", version.ref = "espressoIdlingResource" }
 junit = { module = "junit:junit", version.ref = "junit" }
 
 # Downloads: Media3's DownloadService scheduler on WorkManager, and

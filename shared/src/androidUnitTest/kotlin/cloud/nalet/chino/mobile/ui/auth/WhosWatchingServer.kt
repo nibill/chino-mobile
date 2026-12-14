@@ -64,9 +64,27 @@ class WhosWatchingServer {
     /** How many answers with a 2xx the server sent. */
     val answeredOk = java.util.concurrent.atomic.AtomicInteger()
 
+    /** How many requests the server is answering now: each is counted as
+     *  it comes in, before the server looks whether it is [down], so that
+     *  one let through just before the cut is seen ([answersHad]). */
+    val answering = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Whether [c] had every answer the server sent, and none is being
+     *  answered now: none is still on its way to the app. */
+    fun answersHad(c: AppContainer): Boolean = answering.get() == 0 && c.serverReach.answers.value >= answeredOk.get()
+
     val web = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                answering.incrementAndGet()
+                try {
+                    return answerOrCut(request)
+                } finally {
+                    answering.decrementAndGet()
+                }
+            }
+
+            private fun answerOrCut(request: RecordedRequest): MockResponse {
                 val path = request.path.orEmpty()
                 val id = request.getHeader("Authorization")?.removePrefix("Bearer tok-")
                 if (down || (addonsOnly && !path.startsWith("$CONTRIBUTIONS_PATH/"))) {

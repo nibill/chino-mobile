@@ -1,11 +1,11 @@
 package cloud.nalet.chino.mobile.ui.components
 
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
+import cloud.nalet.chino.mobile.drawnComposeRule
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,7 +22,7 @@ import kotlin.test.assertEquals
 @Config(sdk = [34])
 class CardMenuTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = drawnComposeRule()
 
     private fun fontFamilyOf(text: String): FontFamily? {
         val results = mutableListOf<TextLayoutResult>()

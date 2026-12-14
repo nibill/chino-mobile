@@ -2,10 +2,10 @@ package cloud.nalet.chino.mobile.ui.profile
 
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import cloud.nalet.chino.mobile.data.model.Item
+import cloud.nalet.chino.mobile.drawnComposeRule
 import cloud.nalet.chino.mobile.ui.components.TITLE_ACTION_HEIGHT
 import org.junit.Rule
 import org.junit.Test
@@ -20,7 +20,7 @@ import kotlin.test.assertEquals
 @Config(sdk = [34])
 class WatchHistoryRowTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = drawnComposeRule()
 
     @Test
     fun aWatchedTitlesToggleIsTheWatchedCheckAndTakesItOffWithoutOpeningIt() {

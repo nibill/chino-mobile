@@ -26,6 +26,9 @@ jobs:
   # installable debug APK on every push. iOS is built and tested in ios-build.
   android-build:
     runs-on: ubuntu-latest
+    # About six minutes as a rule: a test that never gets idle ends the job
+    # here rather than after the runner's six hours.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 

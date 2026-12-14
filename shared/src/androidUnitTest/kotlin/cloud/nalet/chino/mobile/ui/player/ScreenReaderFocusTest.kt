@@ -13,9 +13,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
+import cloud.nalet.chino.mobile.drawnActivityRule
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Pause
 import org.junit.Rule
@@ -37,7 +37,7 @@ import kotlin.test.assertSame
 @Config(sdk = [34])
 class ScreenReaderFocusTest {
     @get:Rule
-    val compose = createAndroidComposeRule<ComponentActivity>()
+    val compose = drawnActivityRule<ComponentActivity>()
 
     private fun event(type: Int) = AccessibilityEvent(type)
 

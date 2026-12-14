@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import cloud.nalet.chino.mobile.AppConfig
@@ -32,6 +31,7 @@ import cloud.nalet.chino.mobile.data.model.Item
 import cloud.nalet.chino.mobile.data.auth.Account
 import cloud.nalet.chino.mobile.data.auth.PlatformAccountStoreFactory
 import cloud.nalet.chino.mobile.data.auth.PlatformTokenStoreFactory
+import cloud.nalet.chino.mobile.drawnComposeRule
 import cloud.nalet.chino.mobile.ui.detail.DetailUiState
 import cloud.nalet.chino.mobile.ui.detail.OfflineDetail
 import cloud.nalet.chino.mobile.ui.detail.ReadyContent
@@ -63,7 +63,7 @@ import kotlin.test.assertTrue
 @Config(sdk = [34], qualifiers = "w411dp-h2400dp")
 class AddonPlacesDrawnTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = drawnComposeRule()
 
     private val app = RuntimeEnvironment.getApplication() as Application
 

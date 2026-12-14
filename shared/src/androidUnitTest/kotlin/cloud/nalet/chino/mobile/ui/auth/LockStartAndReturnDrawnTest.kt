@@ -15,7 +15,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.Lifecycle
@@ -26,6 +25,7 @@ import cloud.nalet.chino.mobile.LocalAppContainer
 import cloud.nalet.chino.mobile.data.addons.CONTRIBUTIONS_PATH
 import cloud.nalet.chino.mobile.data.auth.LocalSignInLauncher
 import cloud.nalet.chino.mobile.data.downloads.Reach
+import cloud.nalet.chino.mobile.drawnActivityRule
 import cloud.nalet.chino.mobile.ui.player.AutoCloseGuard
 import cloud.nalet.chino.mobile.ui.player.LocalAutoCloseGuard
 import cloud.nalet.chino.mobile.ui.player.PlayerScreen
@@ -64,7 +64,7 @@ import kotlin.test.assertTrue
 @Config(sdk = [34], qualifiers = "w360dp-h780dp-xhdpi")
 class LockStartAndReturnDrawnTest {
     @get:Rule
-    val compose = createAndroidComposeRule<ComponentActivity>()
+    val compose = drawnActivityRule<ComponentActivity>()
 
     private val app = RuntimeEnvironment.getApplication() as Application
     private val server = WhosWatchingServer().apply { codes = mapOf("mia" to true) }
@@ -218,10 +218,12 @@ class LockStartAndReturnDrawnTest {
      *  account open last, opens without its code. */
     private fun openAlexWithoutTheServer() {
         // Who's watching, its questions to the server answered and each
-        // answer had by the app: none still on its way once it is cut off.
+        // answer had by the app: none still on its way once it is cut off -
+        // nor one the server was answering as it was cut off.
         val c = processes.last()
-        waitMovingTheClock { onWhosWatching() && c.serverReach.answers.value >= server.answeredOk.get() }
+        waitMovingTheClock { onWhosWatching() && server.answersHad(c) }
         server.down = true
+        waitMovingTheClock { server.answersHad(c) }
         compose.onNode(hasText("Alex") and hasClickAction()).performClick()
         waitMovingTheClock { !onWhosWatching() }
     }
