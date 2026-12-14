@@ -4,13 +4,11 @@ import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
-import androidx.compose.ui.test.junit4.createComposeRule
 import cafe.adriel.voyager.navigator.CurrentScreen
 import cafe.adriel.voyager.navigator.Navigator
 import cloud.nalet.chino.mobile.AppConfig
@@ -22,8 +20,8 @@ import cloud.nalet.chino.mobile.data.ServerConfig
 import cloud.nalet.chino.mobile.data.auth.Account
 import cloud.nalet.chino.mobile.data.auth.PlatformAccountStoreFactory
 import cloud.nalet.chino.mobile.data.auth.PlatformTokenStoreFactory
+import cloud.nalet.chino.mobile.drawnComposeRule
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.StandardTestDispatcher
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -47,8 +45,7 @@ import kotlin.test.assertTrue
 @Config(sdk = [34], qualifiers = "w360dp-h780dp")
 class NotificationsWordsDrawnTest {
     @get:Rule
-    @OptIn(ExperimentalTestApi::class)
-    val compose = createComposeRule(StandardTestDispatcher())
+    val compose = drawnComposeRule()
 
     private val app = RuntimeEnvironment.getApplication() as Application
 

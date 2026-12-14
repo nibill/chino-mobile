@@ -12,7 +12,6 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isHeading
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import cafe.adriel.voyager.core.screen.Screen
@@ -29,6 +28,7 @@ import cloud.nalet.chino.mobile.data.auth.PlatformAccountStoreFactory
 import cloud.nalet.chino.mobile.data.auth.PlatformTokenStoreFactory
 import cloud.nalet.chino.mobile.data.auth.SignInLauncher
 import cloud.nalet.chino.mobile.data.auth.SignInResult
+import cloud.nalet.chino.mobile.drawnComposeRule
 import cloud.nalet.chino.mobile.ui.auth.AuthScreen
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
@@ -61,7 +61,7 @@ import kotlin.test.assertTrue
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StartWordsDrawnTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = drawnComposeRule()
 
     private val app = RuntimeEnvironment.getApplication() as Application
 
@@ -247,9 +247,10 @@ class StartWordsDrawnTest {
     @Test
     fun change3_C6_aLongHostBreaksOnlyAfterADot() = theHostBreaksOnlyAfterADot()
 
+    /** At the heading's 22 sp a line of a 360 dp phone holds 23 characters. */
     @Test
-    fun change3_C6_aHostOf25CharactersStandsWholeOnItsOwnLine() {
-        val host = "media.library.example.org"
+    fun change3_C6_aHostOf23CharactersStandsWholeOnItsOwnLine() {
+        val host = "films.media.example.org"
         phone(AuthScreen(), server = "https://$host/api")
         assertEquals(listOf("sign in to", host), headingLines())
     }

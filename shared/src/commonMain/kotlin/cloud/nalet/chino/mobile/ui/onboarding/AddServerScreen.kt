@@ -270,9 +270,10 @@ internal fun StartHeading(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** The size of [StartHeading], as figures 3.2 and 3.5 draw it on a 360 dp
- *  phone: small enough for a server's host to stand whole on its own line. */
-internal val START_HEADING_SIZE = 20.sp
+/** The size of [StartHeading]: the design system's second heading, 22 sp,
+ *  as figures 3.2 and 3.5 draw it on a 360 dp phone: small enough for a
+ *  server's host to stand whole on its own line. */
+internal val START_HEADING_SIZE = 22.sp
 
 /** The words of connect to a server (3.3, figure 3.2). */
 internal const val CONNECT_TO_A_SERVER = "connect to a server"
