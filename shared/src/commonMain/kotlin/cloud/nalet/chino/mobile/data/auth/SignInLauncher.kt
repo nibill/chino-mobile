@@ -29,6 +29,20 @@ sealed interface SignInResult {
     data class Error(val message: String) : SignInResult
 }
 
+/**
+ * What a sign-in page that came back with an error means to the screen. The
+ * person closing the page, or the app closing it, is no failure: the screen
+ * is as it was (3.4.1), so [cancelled] is [SignInResult.Cancelled]. Anything
+ * else fails with the sign-in service's sentence ([description]), else its
+ * code ([error]).
+ */
+fun signInFailure(cancelled: Boolean, description: String?, error: String?): SignInResult =
+    if (cancelled) {
+        SignInResult.Cancelled
+    } else {
+        SignInResult.Error(description?.takeIf { it.isNotBlank() } ?: error?.takeIf { it.isNotBlank() } ?: "authorization failed")
+    }
+
 /** Provided by [App] when the host wires a per-platform launcher in. */
 val LocalSignInLauncher = staticCompositionLocalOf<SignInLauncher> {
     error(

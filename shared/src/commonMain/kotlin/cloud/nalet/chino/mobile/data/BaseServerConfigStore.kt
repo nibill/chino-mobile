@@ -54,7 +54,9 @@ abstract class BaseServerConfigStore : ServerConfigStore {
 
     override suspend fun addRecent(url: String) = writes.withLock {
         val blob = readBlobBlocking()
-        val next = (listOf(url) + blob.recents.filter { it != url }).take(5)
+        // One server, one recent: an address kept before in another case,
+        // or without its scheme, is the same server.
+        val next = (listOf(url) + blob.recents.filter { ServerBootstrap.normalize(it) != ServerBootstrap.normalize(url) }).take(5)
         writeBlob(blob.copy(recents = next))
     }
 

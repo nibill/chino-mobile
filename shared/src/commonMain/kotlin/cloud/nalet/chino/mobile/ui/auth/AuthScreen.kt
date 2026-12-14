@@ -38,6 +38,7 @@ import cloud.nalet.chino.mobile.ui.components.PrimaryButton
 import cloud.nalet.chino.mobile.ui.components.QuietButton
 import cloud.nalet.chino.mobile.ui.onboarding.AddServerScreen
 import cloud.nalet.chino.mobile.ui.onboarding.CHANGE_SERVER
+import cloud.nalet.chino.mobile.ui.onboarding.StartHeading
 import cloud.nalet.chino.mobile.ui.shell.LogoMark
 import cloud.nalet.chino.mobile.ui.shell.MainShellScreen
 import cloud.nalet.chino.mobile.ui.theme.ChinoHeading
@@ -101,18 +102,10 @@ class AuthScreen : Screen {
                     ) {
                         LogoMark(sizeDp = 56)
                         // The server's name in the heading, so the person
-                        // sees where they sign in before a page opens.
-                        Text(
-                            text = signInHeading(container.serverConfig?.baseUrl),
-                            // The size and weight it had; the heading face.
-                            fontSize = MaterialTheme.typography.displaySmall.fontSize,
-                            lineHeight = MaterialTheme.typography.displaySmall.lineHeight,
-                            fontWeight = FontWeight.Bold,
-                            style = ChinoHeading,
-                            textAlign = TextAlign.Center,
-                            color = Color.White,
-                            modifier = Modifier.semantics { heading() },
-                        )
+                        // sees where they sign in before a page opens: on a
+                        // line of its own, whole where it fits, else broken
+                        // only after a dot (figure 3.5).
+                        StartHeading(signInHeading(container.serverConfig?.baseUrl))
                         Text(
                             text = SIGN_IN_SENTENCE,
                             style = MaterialTheme.typography.bodyLarge,
@@ -161,12 +154,22 @@ private fun SignInButton(busy: Boolean, onClick: () -> Unit) {
  *  [SIGN_IN]. */
 internal const val SIGN_IN_SENTENCE = "The server's sign-in page opens in your browser."
 
-/** The sign-in screen's heading: "sign in to" the host of the server it
- *  signs in to ([serverBaseUrl]), where one is known; else "sign in". */
+/** The sign-in screen's heading: "sign in to", then on a line of its own
+ *  the host of the server it signs in to ([serverBaseUrl]) in lowercase,
+ *  where one is known ([breakableHost]); else "sign in". */
 internal fun signInHeading(serverBaseUrl: String?): String =
     serverBaseUrl
         ?.substringAfter("://")
         ?.substringBefore("/")
         ?.takeIf { it.isNotBlank() }
-        ?.let { "$SIGN_IN to $it" }
+        ?.let { "$SIGN_IN to\n${breakableHost(it.lowercase())}" }
         ?: SIGN_IN
+
+/** [host] as a heading may break it: after a dot, between its labels, and
+ *  nowhere inside a label - a zero-width space after each dot, a word
+ *  joiner after each hyphen, where a line could otherwise end. */
+internal fun breakableHost(host: String): String =
+    host.replace("-", "-$WORD_JOINER").replace(".", ".$ZERO_WIDTH_SPACE")
+
+private const val ZERO_WIDTH_SPACE = '\u200B'
+private const val WORD_JOINER = '\u2060'

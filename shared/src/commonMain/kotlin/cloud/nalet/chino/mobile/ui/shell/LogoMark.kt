@@ -13,7 +13,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
 import cloud.nalet.chino.mobile.ui.theme.ChinoCloudBlue
 import cloud.nalet.chino.mobile.ui.theme.ChinoFg2
 import cloud.nalet.chino.mobile.ui.theme.ChinoMonoFamily
@@ -37,11 +37,15 @@ fun LogoMark(sizeDp: Int = 28) {
         modifier = Modifier.size(sizeDp.dp),
         contentAlignment = Alignment.Center,
     ) {
+        // A mark, not text: its size is the box's, whatever the text size
+        // the person chose, and it never wraps.
         Text(
             text = chinoGlyph(),
             fontFamily = ChinoMonoFamily(),
             fontWeight = FontWeight.Bold,
-            fontSize = (sizeDp * 0.72).sp,
+            fontSize = with(LocalDensity.current) { (sizeDp * 0.72f).dp.toSp() },
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }

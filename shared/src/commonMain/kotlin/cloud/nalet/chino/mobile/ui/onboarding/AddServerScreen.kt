@@ -170,15 +170,7 @@ class AddServerScreen(private val changeServer: Boolean = false) : Screen {
                     LogoMark(sizeDp = 56)
                     // A heading, in the heading face, with no sentence under
                     // it (figure 3.2). Its lines are centred like the column.
-                    Text(
-                        text = if (changeServer) CHANGE_SERVER else CONNECT_TO_A_SERVER,
-                        color = Color.White,
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                        style = ChinoHeading,
-                        modifier = Modifier.semantics { heading() },
-                    )
+                    StartHeading(if (changeServer) CHANGE_SERVER else CONNECT_TO_A_SERVER)
 
                     // The field has the focus as the screen opens, so the
                     // keyboard comes up at once.
@@ -261,6 +253,25 @@ class AddServerScreen(private val changeServer: Boolean = false) : Screen {
         }
     }
 }
+
+/** The heading of the screens before sign-in, connect to a server and sign
+ *  in: one style for both (figures 3.2 and 3.5), centred, in the heading
+ *  face. */
+@Composable
+internal fun StartHeading(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        color = Color.White,
+        fontSize = START_HEADING_SIZE,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center,
+        style = ChinoHeading,
+        modifier = modifier.semantics { heading() },
+    )
+}
+
+/** The size of [StartHeading]. */
+internal val START_HEADING_SIZE = 26.sp
 
 /** The words of connect to a server (3.3, figure 3.2). */
 internal const val CONNECT_TO_A_SERVER = "connect to a server"

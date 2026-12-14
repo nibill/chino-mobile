@@ -12,6 +12,7 @@ import cloud.nalet.chino.mobile.currentTimeMillis
 import cloud.nalet.chino.mobile.data.auth.OAuthRedirect
 import cloud.nalet.chino.mobile.data.auth.SignInLauncher
 import cloud.nalet.chino.mobile.data.auth.SignInResult
+import cloud.nalet.chino.mobile.data.auth.signInFailure
 import cloud.nalet.chino.mobile.data.auth.Tokens
 import kotlinx.coroutines.CompletableDeferred
 import net.openid.appauth.AuthorizationException
@@ -70,8 +71,15 @@ class AppAuthSignInLauncher private constructor(
             val ex = AuthorizationException.fromIntent(data)
             when {
                 resp != null -> exchangeForTokens(resp, deferred)
+                // The person closed the page (or it was closed for them):
+                // nothing failed, the screen is as it was (3.4.1).
                 ex != null -> deferred.complete(
-                    SignInResult.Error(ex.errorDescription ?: ex.error ?: "authorization failed"),
+                    signInFailure(
+                        cancelled = ex == AuthorizationException.GeneralErrors.USER_CANCELED_AUTH_FLOW ||
+                            ex == AuthorizationException.GeneralErrors.PROGRAM_CANCELED_AUTH_FLOW,
+                        description = ex.errorDescription,
+                        error = ex.error,
+                    ),
                 )
                 else -> deferred.complete(SignInResult.Cancelled)
             }

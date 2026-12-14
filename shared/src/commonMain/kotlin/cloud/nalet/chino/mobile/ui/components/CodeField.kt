@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -134,7 +135,8 @@ fun InputField(
             contentAlignment = Alignment.CenterStart,
         ) {
             if (value.isEmpty() && placeholder != null) {
-                Text(text = placeholder, color = ChinoDim, fontSize = 16.sp, style = ChinoMono, maxLines = 1)
+                // One line; where it is wider than the box, it ends in "…".
+                Text(text = placeholder, color = ChinoDim, fontSize = 16.sp, style = ChinoMono, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             BasicTextField(
                 value = value,

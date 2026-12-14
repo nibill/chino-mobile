@@ -179,10 +179,23 @@ class ServerBootstrap(
          *  canonical single form used for display + recents storage (the probe
          *  itself tries both schemes via [candidates]). */
         fun normalize(raw: String): String {
-            var s = raw.trim()
+            var s = lowercaseHost(raw.trim())
             if (s.isEmpty()) return s
             if (!hasScheme(s)) s = "https://$s"
             return s.trimEnd('/')
+        }
+
+        /** [address] with its scheme and its host in lowercase, as a host
+         *  is the same whatever its case: one server, one address. The rest -
+         *  user info, port, path, query - stays as it was typed. */
+        fun lowercaseHost(address: String): String {
+            val schemeEnd = address.indexOf("://").let { if (it < 0) 0 else it + 3 }
+            val scheme = address.substring(0, schemeEnd).lowercase()
+            val rest = address.substring(schemeEnd)
+            val authorityEnd = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }.let { if (it < 0) rest.length else it }
+            val authority = rest.substring(0, authorityEnd)
+            val hostStart = authority.lastIndexOf('@') + 1
+            return scheme + authority.substring(0, hostStart) + authority.substring(hostStart).lowercase() + rest.substring(authorityEnd)
         }
 
         /**
@@ -196,7 +209,7 @@ class ServerBootstrap(
          *  Empty input yields no candidates.
          */
         fun candidates(raw: String, allowPlainHttp: (host: String) -> Boolean = { true }): List<String> {
-            val s = raw.trim()
+            val s = lowercaseHost(raw.trim())
             if (s.isEmpty()) return emptyList()
             return when {
                 s.startsWith("https://") -> listOf(s, "http://" + s.removePrefix("https://"))

@@ -59,6 +59,7 @@ import cloud.nalet.chino.mobile.data.notices.deleteLabel
 import cloud.nalet.chino.mobile.data.notices.noticeTitleLabel
 import cloud.nalet.chino.mobile.ui.addons.NothingYet
 import cloud.nalet.chino.mobile.ui.components.QuietButton
+import cloud.nalet.chino.mobile.ui.shell.BACK
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import cloud.nalet.chino.mobile.data.notices.fromText
@@ -207,7 +208,7 @@ private fun NoticesHeader(unread: Int, onBack: () -> Unit, onReadAll: () -> Unit
         ) {
             Icon(
                 imageVector = Lucide.ArrowLeft,
-                contentDescription = "Back",
+                contentDescription = BACK,
                 tint = Color.White,
                 modifier = Modifier.size(20.dp),
             )

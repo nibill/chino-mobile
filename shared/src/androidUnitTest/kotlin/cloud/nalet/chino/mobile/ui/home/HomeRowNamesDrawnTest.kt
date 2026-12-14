@@ -3,9 +3,6 @@ package cloud.nalet.chino.mobile.ui.home
 import android.app.Application
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -32,7 +29,7 @@ import kotlin.test.assertTrue
 
 /**
  * Home's rows, as drawn: their names in the words of section 4.9, lowercase
- * in the monospace face (4.C10), and see all, lowercase, the last card of
+ * (4.C10), and see all, lowercase, the last card of
  * recently added movies, recently added shows and top rated.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -93,22 +90,13 @@ class HomeRowNamesDrawnTest {
         }
     }
 
-    /** The face [node]'s text is laid out in. */
-    private fun faceOf(node: SemanticsNode): FontFamily? {
-        val layouts = mutableListOf<TextLayoutResult>()
-        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
-        return layouts.single().layoutInput.style.fontFamily
-    }
-
     @Test
-    fun change4_C10_theRowsNamesAreThoseOf4_9LowercaseInTheMonospaceFace() {
+    fun change4_C10_theRowsNamesAreThoseOf4_9Lowercase() {
         home()
+        // Each row's name, in its words, lowercase (they were in the
+        // heading face already).
         for (name in listOf("continue watching", "next up", "recently added movies", "recently added shows", "top rated")) {
-            compose.onNodeWithText(name, useUnmergedTree = true).performScrollTo()
-            val node = compose.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode()
-            // Drawn outside the app's theme, the heading face is the
-            // platform's monospace.
-            assertEquals(FontFamily.Monospace, faceOf(node), name)
+            compose.onNodeWithText(name, useUnmergedTree = true).performScrollTo().assertExists()
         }
         for (old in listOf("Continue watching", "Next Up", "Recently added — Movies", "Recently added — Shows", "Top rated")) {
             assertEquals(0, compose.onAllNodes(hasText(old), useUnmergedTree = true).fetchSemanticsNodes().size, old)

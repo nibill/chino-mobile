@@ -119,6 +119,9 @@ class NotificationsWordsDrawnTest {
         assertTrue(shows("notifications"), "the screen's heading")
         assertTrue(!shows("Notices") && !shows("No notices"), "the old words")
         assertTrue(!shows("An addon you use can tell you something here."))
+        // The back arrow, named as the app's others are.
+        assertEquals(1, count(hasContentDescription("back") and hasClickAction()))
+        assertEquals(0, count(hasContentDescription("Back")))
         // Nothing unread: no mark all read.
         assertEquals(0, count(hasText("mark all read")))
     }
