@@ -265,6 +265,111 @@ class MarkDayDrawnTest {
         assertEquals("""{"watched_on":"${LocalDate.now().minusDays(1)}"}""", mark.body)
     }
 
+    private val marked = """{"id":"film","title":"Demo Film","type":"movie","year":2019,"watched_at":"2026-01-05T12:00:00Z"}"""
+
+    private fun pressAgain() {
+        waitForName("mark again")
+        compose.onNode(hasContentDescription("mark again")).performScrollTo().performClick()
+        waitForText(ASK)
+    }
+
+    @Test
+    fun change16C30_markAgainIsOfferedOnlyOnAMarkedTitleBesideTheWatchedControl() {
+        page("film")
+        waitForName("mark as watched")
+        assertTrue(!shownName("mark again"), "offered on a title that is not marked")
+    }
+
+    @Test
+    fun change16C30_markAgainIsShownOnAMarkedTitleAndAsksTheSameQuestion() {
+        movie = marked
+        page("film")
+        waitForName("watched")
+        pressAgain()
+        assertTrue(sent.isEmpty(), "sent before the answer: ${sent.map { it.path }}")
+        assertTrue(shownText("Today") && shownText("choose a day") && shownText("cancel"))
+        // the watched control is still there, still only taking the mark off
+        assertTrue(shownName("watched"))
+    }
+
+    @Test
+    fun change16C30_markAgainWithTodaySendsThePlainCallAndTheMarkStaysOn() {
+        movie = marked
+        page("film")
+        waitForName("watched")
+        pressAgain()
+        pressAction()
+        waitForMark()
+        val mark = sent.single { it.method == "POST" }
+        assertEquals("/api/v1/me/items/film/watched", mark.path)
+        assertEquals(null, mark.tz)
+        assertEquals("", mark.body)
+        compose.waitUntil(30_000) { !shownText(ASK) }
+        assertTrue(shownName("watched") && !shownName("mark as watched"))
+        assertTrue(sent.none { it.method == "DELETE" })
+    }
+
+    @Test
+    fun change16C30_markAgainWithAChosenDaySendsItsDayAndZone() {
+        movie = marked
+        page("film")
+        waitForName("watched")
+        pressAgain()
+        compose.onNode(hasText("choose a day")).performClick()
+        compose.onNode(hasContentDescription("Earlier day")).performClick()
+        pressAction()
+        waitForMark()
+        val mark = sent.single { it.method == "POST" }
+        assertEquals(TimeZone.getDefault().id, mark.tz)
+        assertEquals("""{"watched_on":"${LocalDate.now().minusDays(1)}"}""", mark.body)
+    }
+
+    @Test
+    fun change16C30_markAgainCancelChangesNothingAndARefusedDayKeepsTheMark() {
+        movie = marked
+        page("film")
+        waitForName("watched")
+        pressAgain()
+        compose.onNode(hasText("cancel")).performClick()
+        compose.waitUntil(30_000) { !shownText(ASK) }
+        assertTrue(sent.isEmpty())
+        assertTrue(shownName("watched") && shownName("mark again"))
+        markAnswer = MockResponse().setResponseCode(400).setHeader("Content-Type", "application/json")
+            .setBody("""{"error":"watched_on_in_future"}""")
+        pressAgain()
+        compose.onNode(hasText("choose a day")).performClick()
+        compose.onNode(hasContentDescription("Earlier day")).performClick()
+        pressAction()
+        waitForText("A day can't be later than today.")
+        compose.onNode(hasText("cancel")).performClick()
+        compose.waitUntil(30_000) { !shownText(ASK) }
+        // the title was marked before and still is
+        assertTrue(shownName("watched") && !shownName("mark as watched"))
+    }
+
+    @Test
+    fun change16C30_markAgainOnAnEpisodeRowAsksAndSendsForThatEpisode() {
+        page("show")
+        compose.waitUntil(30_000) { shownText("First Episode") || shownText("Season 1") }
+        if (!shownText("First Episode")) compose.onNode(hasText("Season 1", substring = true)).performScrollTo().performClick()
+        compose.waitUntil(30_000) { shownText("First Episode") }
+        assertTrue(!shownName("mark again"), "offered on episodes not marked")
+        // mark the episode first (its row's control is the last "mark as watched")
+        val marks = compose.onAllNodes(hasContentDescription("mark as watched"))
+        marks[marks.fetchSemanticsNodes().size - 1].performScrollTo().performClick()
+        waitForText(ASK)
+        pressAction()
+        waitForMark()
+        compose.waitUntil(30_000) { !shownText(ASK) }
+        sent.clear()
+        pressAgain()
+        pressAction()
+        waitForMark()
+        assertEquals("/api/v1/me/items/ep1/watched", sent.single { it.method == "POST" }.path)
+        compose.waitUntil(30_000) { !shownText(ASK) }
+        assertTrue(shownName("mark again"))
+    }
+
     private companion object {
         const val ASK = "When did you watch it?"
     }

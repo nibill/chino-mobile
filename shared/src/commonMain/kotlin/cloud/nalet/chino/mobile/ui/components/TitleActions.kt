@@ -49,6 +49,7 @@ import com.composables.icons.lucide.Clapperboard
 import com.composables.icons.lucide.Heart
 import com.composables.icons.lucide.HeartFilled
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.RotateCcw
 
 /*
  * The title actions (the design system's title actions, watching): Play,
@@ -235,6 +236,22 @@ fun WatchedButton(watched: Boolean, onToggle: () -> Unit, modifier: Modifier = M
         on = watched,
         onFill = ChinoGreen,
         onClick = onToggle,
+        modifier = modifier,
+    )
+}
+
+/** "mark again" (16.C30), beside the watched control of a title already
+ *  marked: asks the day as a first mark does and adds another viewing. */
+const val MARK_AGAIN = "mark again"
+
+@Composable
+fun MarkAgainButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    TitleIconButton(
+        icon = Lucide.RotateCcw,
+        name = MARK_AGAIN,
+        on = false,
+        onFill = ChinoGreen,
+        onClick = onClick,
         modifier = modifier,
     )
 }
