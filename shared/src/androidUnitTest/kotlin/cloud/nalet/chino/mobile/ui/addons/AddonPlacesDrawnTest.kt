@@ -330,7 +330,9 @@ class AddonPlacesDrawnTest {
                         onOpenAddToList = {},
                         onToggleLike = {},
                         onToggleWatched = {},
+                        onMarkAgain = {},
                         onToggleEpisodeWatched = { _, _ -> },
+                        onMarkEpisodeAgain = {},
                         cast = {},
                     )
                     // Composed after the page - which draws its content in a

@@ -173,6 +173,9 @@ class DetailScreenModel(
         val refused: Boolean = false,
         /** The mark is on its way. */
         val busy: Boolean = false,
+        /** "mark again": the title is already marked, and stays marked
+         *  whatever the answer. */
+        val again: Boolean = false,
     )
 
     private val _markAsk = MutableStateFlow<MarkAsk?>(null)
@@ -195,6 +198,16 @@ class DetailScreenModel(
             // UI doesn't lie about server state.
             if (result.isFailure) _watchedOverride.value = true
         }
+    }
+
+    /** "mark again" on the marked title: the same question as a first mark. */
+    fun markAgain() {
+        _markAsk.value = MarkAsk(displayItemId, again = true)
+    }
+
+    /** "mark again" on a marked episode row. */
+    fun markEpisodeAgain(episodeId: String) {
+        _markAsk.value = MarkAsk(episodeId, again = true)
     }
 
     /** Per-episode watched toggle for the series episode list. Same
@@ -223,6 +236,7 @@ class DetailScreenModel(
         val id = ask.itemId
         _markAsk.value = ask.copy(busy = true, refused = false)
         setWatched(id, true)
+        val keepOn = ask.again
         screenModelScope.launch {
             val result = runCatching {
                 container.chinoApi.postWatched(id, watchedOn = watchedOn, tz = watchedOn?.let { timeZoneId() })
@@ -232,11 +246,11 @@ class DetailScreenModel(
                 failure == null -> _markAsk.value = null
                 failure is CancellationException -> throw failure
                 failure.refusesTheDay() -> {
-                    setWatched(id, false)
+                    if (!keepOn) setWatched(id, false)
                     _markAsk.value = ask.copy(refused = true)
                 }
                 else -> {
-                    setWatched(id, false)
+                    if (!keepOn) setWatched(id, false)
                     _markAsk.value = null
                 }
             }

@@ -15,6 +15,7 @@ import cloud.nalet.chino.mobile.ui.downloads.EpisodeDownloadControl
 import cloud.nalet.chino.mobile.ui.downloads.SeasonDownloadControl
 import cloud.nalet.chino.mobile.ui.components.AddToListControl
 import cloud.nalet.chino.mobile.ui.components.LikedButton
+import cloud.nalet.chino.mobile.ui.components.MarkAgainButton
 import cloud.nalet.chino.mobile.ui.components.TITLE_ACTION_GAP
 import cloud.nalet.chino.mobile.ui.components.TitleActionButton
 import cloud.nalet.chino.mobile.ui.components.TRAILER_ICON
@@ -319,6 +320,8 @@ class DetailScreen(private val itemId: String) : Screen {
                         onOpenAddToList = { addToListTargetId = effectiveId },
                         onToggleLike = { container.userFlags.setLike(effectiveId, effectiveId !in likes) },
                         onToggleWatched = { model.toggleWatched(watched) },
+                        onMarkAgain = model::markAgain,
+                        onMarkEpisodeAgain = model::markEpisodeAgain,
                         onToggleEpisodeWatched = { epId, epWatched -> model.toggleEpisodeWatched(epId, epWatched) },
                         onItemNavigate = { id -> nav.push(DetailScreen(id)) },
                         onPersonNavigate = { personId ->
@@ -400,7 +403,9 @@ internal fun ReadyContent(
     onOpenAddToList: () -> Unit,
     onToggleLike: () -> Unit,
     onToggleWatched: () -> Unit,
+    onMarkAgain: () -> Unit,
     onToggleEpisodeWatched: (episodeId: String, currentlyWatched: Boolean) -> Unit,
+    onMarkEpisodeAgain: (episodeId: String) -> Unit,
     onItemNavigate: ((String) -> Unit)? = null,
     onPersonNavigate: ((String) -> Unit)? = null,
     onEpisodePlay: ((String) -> Unit)? = null,
@@ -549,6 +554,7 @@ internal fun ReadyContent(
                             onToggleWatchlist = onToggleWatchlist,
                             onOpenAddToList = onOpenAddToList,
                             onToggleWatched = onToggleWatched,
+                            onMarkAgain = onMarkAgain,
                             onToggleLike = onToggleLike,
                         )
                         // How far a series is on the phone - a status under
@@ -631,6 +637,7 @@ internal fun ReadyContent(
                         compact = compactEpisodes,
                         onEpisodePlay = { id -> onEpisodePlay?.invoke(id) },
                         onToggleEpisodeWatched = onToggleEpisodeWatched,
+                        onMarkEpisodeAgain = onMarkEpisodeAgain,
                         onEpisodeAddToList = { id -> onEpisodeAddToList?.invoke(id) },
                     )
                 }
@@ -900,6 +907,7 @@ private fun ActionRow(
     onToggleWatchlist: () -> Unit,
     onOpenAddToList: () -> Unit,
     onToggleWatched: () -> Unit,
+    onMarkAgain: () -> Unit,
     onToggleLike: () -> Unit,
 ) {
     // The design system's title actions, in its order - play (or resume) ·
@@ -967,6 +975,7 @@ private fun ActionRow(
         if (serverActions) {
             AddToListControl(inWatchlist = inWatchlist, onToggle = onToggleWatchlist, onChoose = onOpenAddToList)
             WatchedButton(watched = watched, onToggle = onToggleWatched)
+            if (watched) MarkAgainButton(onClick = onMarkAgain)
             LikedButton(liked = liked, onToggle = onToggleLike)
         }
         download?.invoke()
@@ -1032,6 +1041,7 @@ private fun EpisodesSection(
     compact: Boolean,
     onEpisodePlay: (String) -> Unit,
     onToggleEpisodeWatched: (episodeId: String, currentlyWatched: Boolean) -> Unit,
+    onMarkEpisodeAgain: (episodeId: String) -> Unit,
     onEpisodeAddToList: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1061,6 +1071,7 @@ private fun EpisodesSection(
                     compact = compact,
                     onEpisodePlay = onEpisodePlay,
                     onToggleEpisodeWatched = onToggleEpisodeWatched,
+                    onMarkEpisodeAgain = onMarkEpisodeAgain,
                     onEpisodeAddToList = onEpisodeAddToList,
                 )
             }
@@ -1082,6 +1093,7 @@ private fun SeasonRow(
     compact: Boolean,
     onEpisodePlay: (String) -> Unit,
     onToggleEpisodeWatched: (episodeId: String, currentlyWatched: Boolean) -> Unit,
+    onMarkEpisodeAgain: (episodeId: String) -> Unit,
     onEpisodeAddToList: (String) -> Unit,
 ) {
     // Saveable: back on the page from the player, the season is open as it
@@ -1192,6 +1204,7 @@ private fun SeasonRow(
                             compact = compact,
                             onClick = { onEpisodePlay(ep.id) },
                             onToggleWatched = { onToggleEpisodeWatched(ep.id, epWatched) },
+                            onMarkAgain = { onMarkEpisodeAgain(ep.id) },
                             inWatchlist = listState.inWatchlistOf(ep.id),
                             onToggleWatchlist = { listState.toggleWatchlist(ep.id) },
                             onAddToList = { onEpisodeAddToList(ep.id) },
@@ -1235,6 +1248,7 @@ private fun EpisodeRow(
     compact: Boolean = false,
     onClick: () -> Unit,
     onToggleWatched: () -> Unit,
+    onMarkAgain: () -> Unit,
     /** Whether the episode is in the Watchlist; the Watchlist toggled for it. */
     inWatchlist: Boolean = false,
     onToggleWatchlist: () -> Unit = {},
@@ -1489,6 +1503,7 @@ private fun EpisodeRow(
             if (offline == null) {
                 AddToListControl(inWatchlist = inWatchlist, onToggle = onToggleWatchlist, onChoose = onAddToList)
                 WatchedButton(watched = watched, onToggle = onToggleWatched)
+                if (watched) MarkAgainButton(onClick = onMarkAgain)
             }
             EpisodeDownloadControl(episode.id, fileDurationMs)
         }
