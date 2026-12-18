@@ -3,6 +3,8 @@ package cloud.nalet.chino.mobile.ui.detail
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import cloud.nalet.chino.mobile.data.AppContainer
+import cloud.nalet.chino.mobile.timeZoneId
+import cloud.nalet.chino.mobile.data.api.ApiStatusException
 import cloud.nalet.chino.mobile.data.api.ContinueWatchingItem
 import cloud.nalet.chino.mobile.data.api.LoadFailure
 import cloud.nalet.chino.mobile.data.api.loadDetails
@@ -163,40 +165,96 @@ class DetailScreenModel(
     private fun friendlyListError(t: Throwable): String =
         t.watchlistRefusal() ?: "Couldn't create the list. Try again."
 
+    /** The mark as watched the page is asking the day of (16.C30), until it is
+     *  sent or cancelled; null when no question is open. */
+    data class MarkAsk(
+        val itemId: String,
+        /** chino-api refused the day: later than today. The question stays. */
+        val refused: Boolean = false,
+        /** The mark is on its way. */
+        val busy: Boolean = false,
+    )
+
+    private val _markAsk = MutableStateFlow<MarkAsk?>(null)
+    val markAsk: StateFlow<MarkAsk?> = _markAsk.asStateFlow()
+
     /** Real watched TOGGLE for the detail item. Mirrors chino-web's
-     *  useWatchedToggle: POST to mark, DELETE to un-mark. Flips the local
-     *  override optimistically so the Eye/Check button reflects the tap
-     *  immediately; on network failure the override is rolled back. */
+     *  useWatchedToggle: DELETE to un-mark; marking asks the day first
+     *  ([markWatched]). Flips the local override optimistically so the
+     *  Eye/Check button reflects the tap immediately; on network failure the
+     *  override is rolled back. */
     fun toggleWatched(currentlyWatched: Boolean) {
-        val next = !currentlyWatched
-        _watchedOverride.value = next
+        if (!currentlyWatched) {
+            _markAsk.value = MarkAsk(displayItemId)
+            return
+        }
+        _watchedOverride.value = false
         screenModelScope.launch {
-            val result = runCatching {
-                if (next) container.chinoApi.postWatched(displayItemId)
-                else container.chinoApi.deleteWatched(displayItemId)
-            }
+            val result = runCatching { container.chinoApi.deleteWatched(displayItemId) }
             // Roll back the optimistic flip if the write didn't land, so the
             // UI doesn't lie about server state.
-            if (result.isFailure) _watchedOverride.value = !next
+            if (result.isFailure) _watchedOverride.value = true
         }
     }
 
     /** Per-episode watched toggle for the series episode list. Same
-     *  POST/DELETE contract as [toggleWatched]; optimistic per-episode
-     *  override, rolled back on failure. Mirrors chino-web's EpisodeRow. */
+     *  contract as [toggleWatched]; optimistic per-episode override, rolled
+     *  back on failure. Mirrors chino-web's EpisodeRow. */
     fun toggleEpisodeWatched(episodeId: String, currentlyWatched: Boolean) {
-        val next = !currentlyWatched
-        _episodeWatched.value = _episodeWatched.value + (episodeId to next)
+        if (!currentlyWatched) {
+            _markAsk.value = MarkAsk(episodeId)
+            return
+        }
+        _episodeWatched.value = _episodeWatched.value + (episodeId to false)
         screenModelScope.launch {
-            val result = runCatching {
-                if (next) container.chinoApi.postWatched(episodeId)
-                else container.chinoApi.deleteWatched(episodeId)
-            }
+            val result = runCatching { container.chinoApi.deleteWatched(episodeId) }
             if (result.isFailure) {
-                _episodeWatched.value = _episodeWatched.value + (episodeId to !next)
+                _episodeWatched.value = _episodeWatched.value + (episodeId to true)
             }
         }
     }
+
+    /** The answer to the question of [markAsk]: [watchedOn] is the day
+     *  (YYYY-MM-DD), null for today - sent as a mark has always been, with no
+     *  day. A day chino-api refuses as later than today leaves the question
+     *  open, saying so; any other failure rolls the mark back. */
+    fun markWatched(watchedOn: String?) {
+        val ask = _markAsk.value?.takeIf { !it.busy } ?: return
+        val id = ask.itemId
+        _markAsk.value = ask.copy(busy = true, refused = false)
+        setWatched(id, true)
+        screenModelScope.launch {
+            val result = runCatching {
+                container.chinoApi.postWatched(id, watchedOn = watchedOn, tz = watchedOn?.let { timeZoneId() })
+            }
+            val failure = result.exceptionOrNull()
+            when {
+                failure == null -> _markAsk.value = null
+                failure is CancellationException -> throw failure
+                failure.refusesTheDay() -> {
+                    setWatched(id, false)
+                    _markAsk.value = ask.copy(refused = true)
+                }
+                else -> {
+                    setWatched(id, false)
+                    _markAsk.value = null
+                }
+            }
+        }
+    }
+
+    /** "cancel" on the question: nothing is marked. */
+    fun cancelMark() {
+        if (_markAsk.value?.busy == false) _markAsk.value = null
+    }
+
+    private fun setWatched(id: String, watched: Boolean) {
+        if (id == displayItemId) _watchedOverride.value = watched
+        else _episodeWatched.value = _episodeWatched.value + (id to watched)
+    }
+
+    private fun Throwable.refusesTheDay(): Boolean =
+        this is ApiStatusException && status == 400 && serverMessage == "watched_on_in_future"
 
     private fun load() {
         screenModelScope.launch {
