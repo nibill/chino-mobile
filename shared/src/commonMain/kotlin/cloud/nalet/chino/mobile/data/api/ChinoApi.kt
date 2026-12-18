@@ -295,9 +295,17 @@ class ChinoApi(private val http: HttpClient) {
     /** Marks the item as fully watched — drives the green "watched" badge on
      *  posters + lets continue-watching substitute the next episode. Mirrors
      *  chino-web's useWatchedToggle POST branch. */
-    suspend fun postWatched(id: String, bearer: String? = null, playedMsAgo: Long? = null) {
+    suspend fun postWatched(id: String, bearer: String? = null, playedMsAgo: Long? = null, watchedOn: String? = null, tz: String? = null) {
         http.post("v1/me/items/$id/watched") {
             bearer?.let { asAccount(it) }
+            // A mark by hand given the day it was watched (YYYY-MM-DD, the
+            // viewer's): chino-api records it at noon of that day in the
+            // zone [tz] names, which it requires with the day.
+            if (watchedOn != null) {
+                tz?.let { parameter("tz", it) }
+                contentType(ContentType.Application.Json)
+                setBody(WatchedOnBody(watchedOn))
+            }
             // A mark the phone kept while it had no connection: with its age,
             // so the server writes it as finished then (chino-api's
             // played_ms_ago), never over a later watch.
@@ -677,6 +685,10 @@ data class SubtitlesResponse(
 /** POST /me/items/{id}/watched's body, for a mark sent late: its age. */
 @Serializable
 data class WatchedBody(@SerialName("played_ms_ago") val playedMsAgo: Long)
+
+/** POST /me/items/{id}/watched's body for a mark by hand given its day. */
+@Serializable
+data class WatchedOnBody(@SerialName("watched_on") val watchedOn: String)
 
 /** GET /subtitles/languages: the server's subtitle languages. */
 @Serializable

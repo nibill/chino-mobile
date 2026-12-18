@@ -212,6 +212,7 @@ class DetailScreen(private val itemId: String) : Screen {
         val likes by container.userFlags.likes.collectAsState()
         val watchedOverride by model.watchedOverride.collectAsState()
         val episodeWatched by model.episodeWatched.collectAsState()
+        val markAsk by model.markAsk.collectAsState()
         // Lists-aware "saved" signal: in the DEFAULT list (back-compat set) OR
         // in any named list (membership cache). Drives the filled watchlist
         // icon + seeds the add-to-list picker checkmarks.
@@ -234,6 +235,16 @@ class DetailScreen(private val itemId: String) : Screen {
         // mutates — the displayed item for the action row, the EPISODE id for
         // a row's "+". null = sheet closed.
         var addToListTargetId by remember(itemId) { mutableStateOf<String?>(null) }
+        // Marking as watched asks the day first (16.C30).
+        markAsk?.let { ask ->
+            MarkWatchedQuestion(
+                today = cloud.nalet.chino.mobile.todayCatalogDate(),
+                refused = ask.refused,
+                busy = ask.busy,
+                onMark = model::markWatched,
+                onDismiss = model::cancelMark,
+            )
+        }
 
         Scaffold(containerColor = MaterialTheme.colorScheme.background) { _ ->
             when (val s = state) {
